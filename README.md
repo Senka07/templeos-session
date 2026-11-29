@@ -84,6 +84,14 @@ going down) doesn't beep again, a burst of them beeps once, and an app can
 ask for silence with the `suppress-sound` hint. `TEMPLEOS_BIPE=0` in
 `sessao.conf` keeps them all quiet.
 
+The volume and media keys work too, since there's no XFCE panel here to catch
+them. Volume goes in steps of 5% (1% with Shift) through `wpctl`, and shows as
+a notification with a bar of CP437 blocks, from the `value` hint. Holding the
+key updates the same window instead of stacking new ones. Play, pause, next
+and previous go over MPRIS to whichever player is playing, on the session bus
+or the user bus. That's `sessao/midia.py`; TempleOS itself has no volume, only
+Ctrl+Alt+M, which now shows the same notification.
+
 Ctrl+Alt+L locks the screen with a small program of its own, `trava/trava.c`.
 TempleOS has no lock screen and no passwords, so this one is made of its
 windows: blue background, the status line clock, a double line window with a
@@ -183,6 +191,7 @@ DolDoc editor, which is in every window; here they are global.
 | F6 | God Song |
 | Ctrl+Alt+Delete | Log Out |
 | Ctrl+Alt+L | lock the screen (not in the original, which has no lock) |
+| volume and media keys | volume, mute, mic mute, play/pause, next, previous (not in the original) |
 
 Workspaces: Super+1 to 4 switches, Super+Shift+1 to 4 takes the focused window
 along, and xfwm4's own Ctrl+F1 to F4 and Ctrl+Alt+arrows also work.
@@ -294,7 +303,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`midia.py` the volume and media keys, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 

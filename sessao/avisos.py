@@ -15,6 +15,10 @@ o que mais nao descende da sessao usam o barramento do usuario
 ($XDG_RUNTIME_DIR/bus); sem dono la, o aviso se perde ou ativa o notifyd sem
 tema. TEMPLEOS_BARRAMENTO_USUARIO troca esse endereco; vazio ou 0 desliga.
 
+O hint "value" (0 a 100, o que os avisos de volume e brilho mandam) vira uma
+barra de blocos. Um aviso que substitui outro do mesmo tamanho (replaces_id)
+troca o texto na mesma janela, sem piscar.
+
 Aviso critico (urgency 2) chega com o Beep do original, o alto-falante do PC
 em Snd(62) por meio segundo. Uma vez por aviso: a atualizacao de um que ja era
 critico (bateria baixando, por exemplo) nao bipa de novo. O app pode pedir
@@ -60,6 +64,7 @@ PADRAO_MS = 8000
 EXPIROU, DISPENSOU, PEDIRAM = 1, 2, 3   # motivos de NotificationClosed
 # glifos de moldura em linha simples (ver BORDAS em xfwm4/gerar-tema.py)
 H, V, SE, SD, IE, ID = '\x02', '\x04', '\x06', '\x08', '\x0a', '\x0c'
+CHEIO, VAZIO = '\xdb', '\xb0'   # CP437: bloco cheio e sombra clara
 
 def endereco_usuario():
     """Endereco do barramento do usuario, se for outro que o da sessao."""
@@ -104,8 +109,7 @@ def tela_bloqueada():
 class Aviso(Doc):
     def __init__(self, central, ident, dados):
         super().__init__(dados['app'] or 'Notification', COLS, 3, x=0, y=0)
-        self.central, self.ident, self.dados, self.timer = central, ident, dados, None
-        critico = dados['critico']
+        self.central, self.ident, self.timer = central, ident, None
         # Janela gerenciada do tipo notificacao: fica acima das outras sem
         # receber foco, sem barra de titulo do xfwm4 e fora do Alt+Tab.
         self.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
@@ -116,7 +120,24 @@ class Aviso(Doc):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_resizable(False)
+        self.ao_clicar = lambda: central.aciona(self, 'default')
+        self.monta(dados)
+        self.set_default_size(COLS * C, self.linhas * C)
+        self.set_size_request(COLS * C, self.linhas * C)
 
+    @staticmethod
+    def conta_linhas(dados):
+        n = 2 + len(quebra(dados['titulo'], INTERNAS, 2))
+        n += len(quebra(dados['corpo'], INTERNAS, MAX_CORPO))
+        n += dados['valor'] is not None
+        n += 3 * bool(dados['acoes'])
+        return n
+
+    def monta(self, dados):
+        """Refaz o conteudo; serve tambem para trocar o texto sem refazer a janela."""
+        central = self.central
+        self.dados = dados
+        critico = dados['critico']
         titulo = ' %s ' % para_glifos(dados['app'] or 'Notification')[:COLS - 10]
         topo = [trecho(SE + H, LTBLUE), trecho(titulo, WHITE, fundo=RED if critico else LTBLUE),
                 trecho(H * (COLS - 6 - len(titulo)), LTBLUE),
@@ -126,6 +147,11 @@ class Aviso(Doc):
             linhas.append([trecho('  ' + l, RED)])
         for l in quebra(dados['corpo'], INTERNAS, MAX_CORPO):
             linhas.append([trecho('  ' + l)])
+        if dados['valor'] is not None:
+            # hint "value" (volume, brilho...): blocos cheios e sombreados da CP437
+            cheios = round(max(0, min(100, dados['valor'])) * INTERNAS / 100)
+            linhas.append([trecho('  ' + CHEIO * cheios),
+                           trecho(VAZIO * (INTERNAS - cheios), LTBLUE)])
         acoes = dados['acoes'][:3]
         if acoes:
             linha = [trecho(' ')]
@@ -136,9 +162,7 @@ class Aviso(Doc):
         linhas.append([trecho(IE + H * (COLS - 2) + ID, LTBLUE)])
         self.conteudo = linhas
         self.linhas = len(linhas)
-        self.ao_clicar = lambda: central.aciona(self, 'default')
-        self.set_default_size(COLS * C, self.linhas * C)
-        self.set_size_request(COLS * C, self.linhas * C)
+        self.queue_draw()
 
     def desenha(self, w, cr):
         super().desenha(w, cr)
@@ -229,10 +253,12 @@ class Central:
         critico = urg is not None and urg.get_byte() == 2
         mudo = hints.lookup_value('suppress-sound', GLib.VariantType('b'))
         mudo = mudo is not None and mudo.get_boolean()
+        valor = hints.lookup_value('value', GLib.VariantType('i'))
         dados = dict(
             app=campo(0), titulo=sem_marcacao(campo(3)), corpo=sem_marcacao(campo(4)),
             acoes=[(c, r) for c, r in zip(acoes_v[::2], acoes_v[1::2]) if c != 'default'],
-            tem_padrao='default' in acoes_v[::2], critico=critico, expira=campo(7))
+            tem_padrao='default' in acoes_v[::2], critico=critico, expira=campo(7),
+            valor=valor.get_int32() if valor is not None else None)
         ident = troca or self.proximo
         if not troca:
             self.proximo += 1
@@ -279,6 +305,13 @@ class Central:
                 return
         for a in self.ativos:
             if a.ident == ident:
+                if Aviso.conta_linhas(dados) == a.linhas:
+                    # Mesmo tamanho: troca o texto na janela que ja esta na
+                    # tela. Refazer a janela piscaria a cada repeticao da tecla
+                    # de volume.
+                    a.monta(dados)
+                    self.arma(a)
+                    return
                 i = self.ativos.index(a)
                 self.desliga(a)
                 self.ativos[i] = self.cria(ident, dados)
@@ -293,12 +326,18 @@ class Central:
     def cria(self, ident, dados):
         a = Aviso(self, ident, dados)
         a.show_all()
-        expira = dados['expira']
+        self.arma(a)
+        return a
+
+    def arma(self, a):
+        if a.timer:
+            GLib.source_remove(a.timer)
+            a.timer = None
+        expira = a.dados['expira']
         if expira < 0:
-            expira = 0 if dados['critico'] else PADRAO_MS
+            expira = 0 if a.dados['critico'] else PADRAO_MS
         if expira:
             a.timer = GLib.timeout_add(expira, self.expirou, a)
-        return a
 
     def expirou(self, a):
         a.timer = None

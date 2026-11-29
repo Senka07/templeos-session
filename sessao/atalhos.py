@@ -16,6 +16,9 @@ TempleOS esta em toda janela -- aqui viram globais.
   F7          God Word (digita a palavra na janela em foco)
   Shift+F7    God Passage           F6          God Song
 
+Teclas de volume e de midia do teclado (ver midia.py): volume de 5 em 5%,
+com Shift de 1 em 1, mudo, microfone, tocar/pausar/parar/pular.
+
 Nao implementados (nao tem equivalente util fora do TempleOS): Ctrl+Alt+C
 (break), D (depurador), F (fonte cirilica), V (VGA flush).
 
@@ -34,7 +37,7 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, deus, bloqueio, psalmody
+import x11, deus, bloqueio, psalmody, midia
 from doc import Doc, trecho, link, botao, sprite
 from texto import C, RAIZ, BLUE, GREEN, RED, WHITE, LTBLUE
 
@@ -72,9 +75,6 @@ def proxima_janela():
     js = x11.janelas_normais()
     if len(js) > 1:
         x11.mensagem_raiz(js[0], '_NET_ACTIVE_WINDOW', 2, 0, 0)
-
-def mudo():
-    subprocess.Popen(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'])
 
 def captura():
     raiz = Gdk.get_default_root_window()
@@ -662,13 +662,23 @@ def main():
     C_A = x11.CTRL | x11.ALT
     ao_apertar = {
         ('t', C_A): terminal, ('x', C_A): fecha_foco, ('n', C_A): proxima_janela,
-        ('m', C_A): mudo, ('s', C_A): captura, ('b', C_A): biblia, ('a', C_A): ascii,
+        ('m', C_A): midia.mudo, ('s', C_A): captura, ('b', C_A): biblia, ('a', C_A): ascii,
         ('m', x11.CTRL): menu.alterna,
         ('F7', 0): latch, ('F7', x11.SHIFT): passagem, ('F6', 0): hino,
         ('Delete', C_A): sair, ('w', x11.SUPER): fecha_foco, ('l', C_A): bloqueia,
         ('F1', x11.SUPER): ajuda,
         ('z', C_A): ctrl_alt_z, ('z', C_A | x11.SHIFT): diminui_zoom,
         ('g', C_A): ctrl_alt_g, ('g', C_A | x11.SHIFT): desliga_grade,
+        ('XF86AudioRaiseVolume', 0): lambda: midia.volume(+1),
+        ('XF86AudioLowerVolume', 0): lambda: midia.volume(-1),
+        ('XF86AudioRaiseVolume', x11.SHIFT): lambda: midia.volume(+1, fino=True),
+        ('XF86AudioLowerVolume', x11.SHIFT): lambda: midia.volume(-1, fino=True),
+        ('XF86AudioMute', 0): midia.mudo, ('XF86AudioMicMute', 0): midia.mudo_microfone,
+        ('XF86AudioPlay', 0): lambda: midia.mpris('PlayPause'),
+        ('XF86AudioPause', 0): lambda: midia.mpris('Pause'),
+        ('XF86AudioStop', 0): lambda: midia.mpris('Stop'),
+        ('XF86AudioNext', 0): lambda: midia.mpris('Next'),
+        ('XF86AudioPrev', 0): lambda: midia.mpris('Previous'),
     }
     for (ks, mods), cmd in le_programas().items():
         ao_apertar[(ks, mods)] = lambda cmd=cmd: roda(cmd)
