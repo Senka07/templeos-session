@@ -18,3 +18,6 @@ if [[ -n $TEMPLEOS_BOAS_VINDAS ]]; then
 fi
 # A config normal do fastfetch tem logo ao lado dos dados e nao cabe em 50 colunas
 alias fastfetch='fastfetch -c "$TEMPLEOS_CFG/fastfetch.jsonc"'
+
+# AutoComplete do original: a janela no canto, Ctrl+F1..F10 e Ctrl+0..9
+[[ -r '@RAIZ@/sessao/autocomplete.zsh' ]] && source '@RAIZ@/sessao/autocomplete.zsh'

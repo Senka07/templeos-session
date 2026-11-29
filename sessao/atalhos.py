@@ -11,7 +11,8 @@ TempleOS esta em toda janela -- aqui viram globais.
   Ctrl+Alt+B  Biblia                Ctrl+Alt+A  tabela ASCII
   Ctrl+Alt+Z  zoom (Shift diminui)
   Ctrl+Alt+G  grade do mouse (Shift desliga)
-  (areas de trabalho: Ctrl+F1..F4 e Ctrl+Alt+setas sao do proprio xfwm4)
+  (areas de trabalho: Ctrl+Alt+setas sao do proprio xfwm4; Ctrl+F1..F10 ficam
+   para o AutoComplete, ver autocomplete.py)
   Windows     menu da janela        Ctrl+M      PersonalMenu
   F7          God Word (digita a palavra na janela em foco)
   Shift+F7    God Passage           F6          God Song

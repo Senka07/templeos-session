@@ -102,6 +102,24 @@ and previous go over MPRIS to whichever player is playing, on the session bus
 or the user bus. That's `sessao/midia.py`; TempleOS itself has no volume, only
 Ctrl+Alt+M, which now shows the same notification.
 
+AutoComplete works in the session terminal. As you type, a window in the
+corner (column 51, line 13 of the original screen, like `ACDocRst(51,13)`)
+shows the word, up to ten known words that start with it (F01 to F10, the most
+used first) and ten dictionary words from there on (0 to 9). Ctrl+F1 to F10
+and Ctrl+0 to 9 swap the word for one of them, and Ctrl+Shift+0 to 9 opens the
+definition, as in `Doc/KeyAlloc.DD`. The known words are the ones in your zsh
+history and the names in the current folder, which is the closest thing a
+shell has to the original's words from every document it has seen. The
+dictionary is the original's, the 1913 Webster in `ACWords.DATA` and
+`ACDefs.DATA`, read from `iso-extraida/`; without it, `/usr/share/dict/words`
+with no definitions. The window only shows while that terminal has the focus.
+To give Ctrl+F1 to F10 back to AutoComplete, the session removes xfwm4's
+Ctrl+F1 to F10 workspace shortcuts (only if they're still the defaults);
+`TEMPLEOS_AC_CTRL_F=0` keeps them. Ctrl+0 to 9 reach zsh through sequences
+the session's `kitty.conf` sends, which also means Ctrl+Shift+digit no longer
+picks a kitty window there. That's `sessao/autocomplete.py` and
+`sessao/autocomplete.zsh`.
+
 TempleOS has no system tray either, but Steam, Discord or a network applet
 vanish without one. Their icons sit in the status line, left of the last key,
 one per text cell. Icons that come as data or as an icon name
@@ -215,10 +233,14 @@ DolDoc editor, which is in every window; here they are global.
 | F6 | God Song |
 | Ctrl+Alt+Delete | Log Out |
 | Ctrl+Alt+L | lock the screen (not in the original, which has no lock) |
+| Ctrl+F1 to F10 | in the terminal, swap the word for AutoComplete's F01 to F10 |
+| Ctrl+0 to 9 | in the terminal, swap the word for dictionary word 0 to 9 |
+| Ctrl+Shift+0 to 9 | that dictionary word's definition |
 | volume and media keys | volume, mute, mic mute, play/pause, next, previous (not in the original) |
 
 Workspaces: Super+1 to 4 switches, Super+Shift+1 to 4 takes the focused window
-along, and xfwm4's own Ctrl+F1 to F4 and Ctrl+Alt+arrows also work.
+along, and xfwm4's own Ctrl+Alt+arrows also work. Ctrl+F1 to F4 don't switch
+workspaces here: like in the original, they belong to AutoComplete.
 Super+W closes a window.
 
 Super+F1 opens the help reader. It's not plain F1, because that key belongs to
@@ -327,7 +349,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`escala.py` the scale, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`escala.py` the scale, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 

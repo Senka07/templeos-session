@@ -28,7 +28,7 @@ mkdir -p "$H/.local/share/fonts" "$H/.config/fontconfig/conf.d" "$XML" "$CFG/zsh
 cp "$D/fonte/TempleStd.ttf" "$H/.local/share/fonts/"
 cp "$D/sessao/config/60-templeos.conf" "$H/.config/fontconfig/conf.d/"
 cp "$D/sessao/config/xfwm4.xml" "$XML/"
-cp "$D/sessao/config/zshrc" "$CFG/zsh/.zshrc"
+sed "s|@RAIZ@|$D|g" "$D/sessao/config/zshrc" > "$CFG/zsh/.zshrc"
 # o modulo que aplica o tema TempleOS-Thunar so no Thunar (thunar/tema-app.c)
 if ! gcc -O2 -shared -fPIC -o "$CFG/tema-app.so" "$D/thunar/tema-app.c" \
      $(pkg-config --cflags --libs gtk+-3.0) 2>/dev/null; then
