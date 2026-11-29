@@ -6,7 +6,8 @@ diagonal de 9 pixels com as duas linhas da ponta, de 5 pixels cada (w=2.75).
 O original desenha em XOR, entao a seta fica preta no branco e amarela no azul;
 o Xcursor nao faz XOR, e a aproximacao e a seta preta com contorno branco.
 DrawWaitMs() vira o cursor de espera: circulo vermelho cortado.
-Tudo a 2x, como o resto da sessao.
+Cada arquivo leva o cursor nas quatro escalas da sessao (sessao/escala.py),
+tamanho nominal 11, 22, 33 e 44: o XCURSOR_SIZE (11 x escala) escolhe.
 
 Uso: gerar-cursor.py [diretorio-de-icones]   (padrao: build/icons)
 """
@@ -16,10 +17,10 @@ from PIL import Image, ImageDraw
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'build', 'icons'),
                     'TempleOS')
-E = 2
+ESCALAS = (1, 2, 3, 4)
 PRETO, BRANCO, LTRED, RED = (0, 0, 0, 255), (255, 255, 255, 255), (255, 85, 85, 255), (170, 0, 0, 255)
 
-def seta():
+def seta(E):
     pontos = {(i, i) for i in range(9)} | {(0, i) for i in range(5)} | {(i, 0) for i in range(5)}
     im = Image.new('RGBA', ((9 + 2) * E, (9 + 2) * E), (0, 0, 0, 0))
     for x, y in pontos:  # contorno: os 8 vizinhos de cada pixel da seta
@@ -30,7 +31,7 @@ def seta():
         im.paste(PRETO, ((x + 1) * E, (y + 1) * E, (x + 2) * E, (y + 2) * E))
     return im, (E, E)
 
-def espera():
+def espera(E):
     t = 17
     im = Image.new('RGBA', (t, t), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -42,11 +43,16 @@ def espera():
 
 os.makedirs(os.path.join(DEST, 'cursors'), exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for nome, (im, (hx, hy)) in (('left_ptr', seta()), ('watch', espera())):
-        png = os.path.join(tmp, nome + '.png')
-        im.save(png)
+    for nome, desenho in (('left_ptr', seta), ('watch', espera)):
         cfg = os.path.join(tmp, nome + '.cfg')
-        open(cfg, 'w').write('%d %d %d %s\n' % (im.width, hx, hy, png))
+        linhas = []
+        for e in ESCALAS:
+            im, (hx, hy) = desenho(e)
+            png = os.path.join(tmp, '%s-%d.png' % (nome, e))
+            im.save(png)
+            # nominal 11 x escala nos dois, para o XCURSOR_SIZE achar o par certo
+            linhas.append('%d %d %d %s\n' % (11 * e, hx, hy, png))
+        open(cfg, 'w').write(''.join(linhas))
         subprocess.run(['xcursorgen', cfg, os.path.join(DEST, 'cursors', nome)], check=True)
 
 # O TempleOS tem um ponteiro so: todos os nomes viram a seta, menos os de espera.
@@ -122,5 +128,5 @@ for alvo, nomes in (('left_ptr', SETA), ('watch', ESPERA)):
             os.remove(p)
         os.symlink(alvo, p)
 open(os.path.join(DEST, 'index.theme'), 'w').write(
-    '[Icon Theme]\nName=TempleOS\nComment=Ponteiro do TempleOS (DrawStdMs) a 2x\n')
+    '[Icon Theme]\nName=TempleOS\nComment=Ponteiro do TempleOS (DrawStdMs), de 1x a 4x\n')
 print('cursor em', DEST)

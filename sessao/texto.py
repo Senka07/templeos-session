@@ -1,14 +1,17 @@
 """Texto do TempleOS desenhado direto dos glifos de dados/fonte8x8.json.
 
-Sem FreeType no caminho: cada glifo vira uma superficie cairo de 16x16
-(8x8 ampliado 2x) por par de cores, guardada em cache. A tela e uma grade de
-celulas, como o text_base do original.
+Sem FreeType no caminho: cada glifo vira uma superficie cairo de C x C
+(8x8 ampliado E vezes; E vem de escala.py, 2x em 1280x1024) por par de cores,
+guardada em cache. A tela e uma grade de celulas, como o text_base do original.
 """
-import json, os, unicodedata
+import json, os, sys, unicodedata
 import cairo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import escala
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-E = 2
+E = escala.E
 C = 8 * E
 
 # Kernel: BLACK BLUE GREEN CYAN RED PURPLE BROWN LTGRAY DKGRAY LTBLUE LTGREEN

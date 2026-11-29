@@ -49,7 +49,22 @@
 
 #define SERVICO_PAM "vlock"
 
-enum { E = 2, C = 8 * E };
+/* Escala: a mesma regra do sessao/escala.py (maior multiplo de 640x480 que
+ * cabe, ate 4x; TEMPLEOS_ESCALA fixa), calculada no main depois de abrir o display */
+static int E = 2, C = 16;
+
+static void calcula_escala(Display *d) {
+    const char *fixa = getenv("TEMPLEOS_ESCALA");
+    int s = DefaultScreen(d), e;
+    if (fixa && atoi(fixa) >= 1)
+        e = atoi(fixa);
+    else {
+        int w = DisplayWidth(d, s) / 640, h = DisplayHeight(d, s) / 480;
+        e = w < h ? w : h;
+    }
+    E = e < 1 ? 1 : e > 4 ? 4 : e;
+    C = 8 * E;
+}
 enum { BLUE = 1, RED = 4, LTGRAY = 7, LTBLUE = 9, WHITE = 15 };
 static const unsigned PALETA[16] = {
     0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
@@ -475,6 +490,7 @@ int main(int argc, char **argv) {
 
     if (!(dpy = XOpenDisplay(NULL)))
         return 1;
+    calcula_escala(dpy);
     XkbUseExtension(dpy, NULL, NULL);
     tela = DefaultScreen(dpy);
     raiz = RootWindow(dpy, tela);

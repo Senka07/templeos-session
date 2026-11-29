@@ -32,7 +32,7 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, bandeja
+import x11, bandeja, escala
 from texto import C, RAIZ, BLUE, BROWN, WHITE, YELLOW, rgb, escreve, para_glifos
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
@@ -414,6 +414,20 @@ class Topo(Gtk.Window):
                     self.teclado.nome[-largura:].rjust(largura), YELLOW, BLUE)
         return False   # e o Gtk.Fixed (icones XEMBED) desenha por cima
 
+def botao_term():
+    """dados/term.png esta a 2x (cada pixel do original em 2x2): leva a escala atual."""
+    s = cairo.ImageSurface.create_from_png(os.path.join(RAIZ, 'dados', 'term.png'))
+    if escala.E == 2:
+        return s
+    w, h = s.get_width() * escala.E // 2, s.get_height() * escala.E // 2
+    n = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+    cr = cairo.Context(n)
+    cr.scale(escala.E / 2, escala.E / 2)
+    cr.set_source_surface(s, 0, 0)
+    cr.get_source().set_filter(cairo.FILTER_NEAREST)
+    cr.paint()
+    return n
+
 class Fundo(Gtk.Window):
     def __init__(self, estado, largura, altura):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -423,7 +437,7 @@ class Fundo(Gtk.Window):
         self.set_decorated(False)
         self.set_app_paintable(True)
         self.stick()
-        self.term = cairo.ImageSurface.create_from_png(os.path.join(RAIZ, 'dados', 'term.png'))
+        self.term = botao_term()
         self.piscando = False
         self.ajusta(largura, altura)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
@@ -483,6 +497,10 @@ def main():
     fundo, topo = Fundo(estado, largura, altura), Topo(estado, largura)
     fundo.show_all()
     topo.show_all()
+    # Tema do xfwm4, fonte dos titulos e cursor na escala desta tela; se a
+    # resolucao mudar a ponto de mudar a escala, o processo recomeca nela
+    GLib.idle_add(lambda: escala.aplica_no_wm() or False)
+    escala.segue()
 
     tela = Gdk.Screen.get_default()
     pendente = []

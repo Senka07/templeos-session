@@ -20,6 +20,12 @@ for p in "$HOME"/.local/share/icons/*; do
   case ${p##*/} in TempleOS|TempleOS-Thunar) ;; *) ln -s "$p" "$F/.local/share/icons/" ;; esac
 done
 sh "$D/instalar.sh" "$F" > "$T/instalar.log" 2>&1
+# wpctl falso: as teclas de volume e o Ctrl+Alt+M do teste nao mexem no som de
+# verdade (o PipeWire e um so para as duas sessoes). Anota em $T/wpctl.log.
+mkdir -p "$T/bin"
+printf '#!/bin/sh\necho "$*" >> "%s/wpctl.log"\n[ "$1" = get-volume ] && echo "Volume: 0.50"\nexit 0\n' \
+  "$T" > "$T/bin/wpctl"
+chmod +x "$T/bin/wpctl"
 
 # TEMPLEOS_TELA muda a resolucao do teste (padrao: 1280x1024)
 Xephyr :9 -screen "${TEMPLEOS_TELA:-1280x1024}" -resizeable -no-host-grab >/dev/null 2>&1 &
@@ -30,5 +36,5 @@ env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME -u SESSION_MANAGER \
     -u DBUS_SESSION_BUS_ADDRESS -u TEMPLEOS_SESSAO -u XDG_SEAT_PATH -u XDG_SESSION_PATH \
     TEMPLEOS_RESERVA_BLOQUEIO="touch '$T/reserva-acionada'" \
     TEMPLEOS_BARRAMENTO_USUARIO=0 \
-    HOME="$F" DISPLAY=:9 sh "$D/sessao.sh" >"$T/sessao.log" 2>&1 &
+    PATH="$T/bin:$PATH" HOME="$F" DISPLAY=:9 sh "$D/sessao.sh" >"$T/sessao.log" 2>&1 &
 echo "teste em :9, home falso em $F"

@@ -31,7 +31,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, musica
+import x11, musica, escala
 from doc import Doc, trecho, botao
 from texto import C, BLUE, RED, WHITE, LTBLUE, escreve, para_glifos
 
@@ -398,4 +398,5 @@ class Central:
 
 if __name__ == '__main__':
     Central()
+    escala.segue()   # avisos na tela somem; os da fila tambem (e raro: troca de escala)
     Gtk.main()

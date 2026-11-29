@@ -22,7 +22,7 @@ export TEMPLEOS_TERM="kitty --config '$CFG/kitty.conf'"
 # Ajustes locais (teclado, ultima tecla, menu): ver config/sessao.conf.
 [ -f "$CFG/sessao.conf" ] && . "$CFG/sessao.conf"
 export TEMPLEOS_TECLA TEMPLEOS_MENU_INICIAL TEMPLEOS_RESERVA_BLOQUEIO TEMPLEOS_BLOQUEIO_MIN \
-  TEMPLEOS_ESCONDE TEMPLEOS_BIPE TEMPLEOS_BANDEJA TEMPLEOS_BANDEJA_CORES
+  TEMPLEOS_ESCONDE TEMPLEOS_BIPE TEMPLEOS_BANDEJA TEMPLEOS_BANDEJA_CORES TEMPLEOS_ESCALA
 
 # Teclado: no XFCE quem aplica o layout e o xfsettingsd, que aqui nao roda.
 # Precisa vir antes do atalhos.py, que traduz as teclas pelo mapa atual.
@@ -37,12 +37,17 @@ if [ "$TEMPLEOS_TELA_ACESA" != 0 ]; then
   xset s off s noblank -dpms
 fi
 
-export XCURSOR_THEME=TempleOS XCURSOR_SIZE=22
-# 96 DPI fixo: a fonte e de pixels e so sai exata em 8px (6pt) e 16px (12pt)
-printf 'Xft.dpi: 96\nXcursor.theme: TempleOS\nXcursor.size: 22\n' | xrdb -merge 2>/dev/null
+# Escala (ver escala.py): o maior multiplo de 640x480 que cabe na tela, 2x em
+# 1280x1024. Da o tema do xfwm4, o tamanho do cursor e a copia do
+# xsettingsd.conf com ele. O fundo.py acerta o resto e segue as trocas.
+TEMPLEOS_E=2 TEMPLEOS_TEMA=TempleOS XCURSOR_SIZE=22 TEMPLEOS_XSETTINGSD="$D/config/xsettingsd.conf"
+eval "$(python3 "$D/escala.py" --sh 2>/dev/null)"
+export XCURSOR_THEME=TempleOS XCURSOR_SIZE
+# 96 DPI fixo: a fonte e de pixels e so sai exata em multiplos de 8px (6pt)
+printf 'Xft.dpi: 96\nXcursor.theme: TempleOS\nXcursor.size: %d\n' "$XCURSOR_SIZE" | xrdb -merge 2>/dev/null
 # ...isso vale para Xcursor (kitty, xfwm4, Qt); os apps GTK pedem o cursor ao
 # XSETTINGS, e o fundo.py poe o da raiz (a tela atras de tudo)
-command -v xsettingsd >/dev/null && xsettingsd -c "$D/config/xsettingsd.conf" &
+command -v xsettingsd >/dev/null && xsettingsd -c "$TEMPLEOS_XSETTINGSD" &
 
 # Agente de senha do polkit: sem um, montar disco no Thunar e ligar a camera
 # virtual do OBS falham sem perguntar nada. Fala com o barramento do sistema,
@@ -70,8 +75,8 @@ python3 "$D/protetor.py" &
 # pedido por outro app via D-Bus) sai deste processo, que tem o tema TempleOS.
 command -v thunar >/dev/null && sh "$D/thunar.sh" --daemon &
 
-GTK_THEME=TempleOS python3 "$D/fundo.py" &
+GTK_THEME=$TEMPLEOS_TEMA python3 "$D/fundo.py" &
 # atalhos, PersonalMenu, Deus e o arranjo do boot (menu + primeiro terminal,
 # calculados pela resolucao da tela)
-GTK_THEME=TempleOS python3 "$D/atalhos.py" &
-GTK_THEME=TempleOS exec xfwm4 --replace
+GTK_THEME=$TEMPLEOS_TEMA python3 "$D/atalhos.py" &
+GTK_THEME=$TEMPLEOS_TEMA exec xfwm4 --replace

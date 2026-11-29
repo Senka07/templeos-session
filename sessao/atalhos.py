@@ -37,7 +37,7 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, deus, bloqueio, psalmody, midia
+import x11, deus, bloqueio, psalmody, midia, escala
 from doc import Doc, trecho, link, botao, sprite
 from texto import C, RAIZ, BLUE, GREEN, RED, WHITE, LTBLUE
 
@@ -508,9 +508,11 @@ ACOES = dict(ajuda=ajuda, hino=hino, jukebox=jukebox, passagem=passagem, ascii=a
 
 # ---------------------------------------------------------------- PersonalMenu
 class PersonalMenu(Doc):
-    # Sprites a 1x, como no original. A celula de 144px (9 caracteres de 16px)
-    # e a do rotulo mais longo; 4 colunas dao 640px de moldura, meia tela.
-    COLS, CEL = 4, 144
+    # Sprites na metade da escala do texto (1x a 2x, como no original; 2x a
+    # 4x...). A celula de 9 caracteres e a do rotulo mais longo; 4 colunas dao
+    # 40 caracteres de moldura, meia tela do original.
+    COLS, CEL = 4, 9 * C
+    SPRITE = max(1, escala.E // 2)
 
     def __init__(self, cfg):
         super().__init__('PersonalMenu', 41, 10, x=0, y=C)
@@ -518,7 +520,7 @@ class PersonalMenu(Doc):
         y = C
         cab = cfg.get('cabecalho')
         if cab:
-            pb = sprite(os.path.join(RAIZ, 'dados', 'menu', cab['sprite']), 1)
+            pb = sprite(os.path.join(RAIZ, 'dados', 'menu', cab['sprite']), self.SPRITE)
             x0 = (self.COLS * self.CEL + 2 * C - pb.get_width()) // 2
             self.sprites.append((x0, y, pb, lambda c=cab['cmd']: roda(c)))
             y += pb.get_height() + C
@@ -527,7 +529,8 @@ class PersonalMenu(Doc):
         rotulos = []
         for i in range(0, len(itens), self.COLS):
             fileira = itens[i:i + self.COLS]
-            pbs = [sprite(os.path.join(RAIZ, 'dados', 'menu', it['sprite']), 1) for it in fileira]
+            pbs = [sprite(os.path.join(RAIZ, 'dados', 'menu', it['sprite']), self.SPRITE)
+                   for it in fileira]
             alto = max(pb.get_height() for pb in pbs)
             for k, (it, pb) in enumerate(zip(fileira, pbs)):
                 acao = (lambda c=it['cmd']: roda(c)) if 'cmd' in it else ACOES[it['acao']]
@@ -578,7 +581,7 @@ class PersonalMenu(Doc):
 
 # ---------------------------------------------------------------- arranjo inicial
 CELULA_TERM = 12   # px por celula do kitty: font_size 9.0 a 96 DPI (config/kitty.conf)
-MENU_LARGURA = 640 # moldura do PersonalMenu (4 x 144 + bordas)
+MENU_LARGURA = 40 * C # moldura do PersonalMenu (4 x 9 caracteres + bordas)
 
 def arranjo_inicial(menu):
     """Calcula pela tela, nao por numeros fixos, para servir em qualquer resolucao.
@@ -658,6 +661,12 @@ def main():
     menu = PersonalMenu(cfg)
     if '--sem-arranjo' not in sys.argv:  # para reiniciar so os atalhos com a sessao no ar
         segue_resolucao(menu, arranjo_inicial(menu))
+    elif '--mostra-menu' in sys.argv:
+        menu.show_all()
+    # Escala nova: recomeca nela, sem refazer o arranjo do boot (abriria outro
+    # terminal), com o PersonalMenu aberto se estava
+    escala.segue(lambda: [a for a in sys.argv[1:] if a not in ('--sem-arranjo', '--mostra-menu')]
+                 + ['--sem-arranjo'] + (['--mostra-menu'] if menu.get_visible() else []))
 
     C_A = x11.CTRL | x11.ALT
     ao_apertar = {

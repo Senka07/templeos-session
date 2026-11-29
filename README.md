@@ -26,6 +26,16 @@ the same column layout as the original, filled with Linux processes. The `Term`
 button blinks at 2.5 Hz like `Blink()` does and opens a terminal. The last key
 you pressed shows in the top right corner.
 
+Everything is drawn at a whole multiple of the original 640x480 screen: the
+largest one that fits, up to 4x. That's 2x (16 px characters) on 1280x1024 and
+1080p, 3x on 1440p, 4x on 4K and 1x on 1024x768. Whole numbers because the
+font is made of pixels, and at 1.5x the pixels in a letter would come out in two
+sizes. The status line, window frames and titles, menus, notifications, the
+cursor and the lock screen follow it. If the resolution changes enough to
+change the scale, the wallpaper, shortcuts and notification processes restart
+themselves at the new one. `TEMPLEOS_ESCALA` in `sessao.conf` fixes it at 1 to
+4. That's `sessao/escala.py`.
+
 Windows are managed by xfwm4 with a generated theme. The focused window gets
 the double line border and the others the single line, which is the
 `solid = task==sys_focus_task` test from `Adam/Gr/GrScrn.HC`. The title bar has
@@ -129,8 +139,8 @@ Ctrl+Alt+G opens the grid form from `Adam/Win.HC`, the same fields as the
 `CGridGlbls` class: Snap Grid, Show Grid, Show Coordinates, spacing, offset and
 mouse speed. Esc saves and Shift+Esc cancels, like every DolDoc form, and
 Ctrl+Alt+Shift+G turns it all off again (`GridInit`). The numbers are TempleOS
-pixels, so a spacing of 8 is 16 screen pixels, one character cell of the 2x
-windows, and the coordinates go up to 639 on a 1280 wide screen. With Snap Grid
+pixels, so at 2x a spacing of 8 is 16 screen pixels, one character cell,
+and the coordinates go up to 639 on a 1280 wide screen. With Snap Grid
 on the pointer only stops on grid points, and the zoom magnifies the grid along
 with everything else.
 
@@ -317,7 +327,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`escala.py` the scale, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 
@@ -568,11 +578,13 @@ is something else entirely. Now `sessao.sh` exports its own PID before the
 
 ## Limitations
 
-The scale is fixed at 2x (16 px characters) for borders, titles and the status
-line, and the terminal is at 12 px. That's right for 1280x1024 and fine on
-1080p. On 1440p or 4K it will look small; the factor is `E` in `texto.py`,
-`xfwm4/gerar-tema.py` and `cursor/gerar-cursor.py`, plus `font_size` in
-`sessao/config/kitty.conf`.
+The terminal keeps its 12 px font whatever the scale, so on 1440p or 4K set
+`font_size` in `sessao/config/kitty.conf` yourself. The xfwm4 window menu and
+Alt+Tab list take the scale from login time: a resolution change that changes
+the scale redraws the frames and titles at once, but those two only after
+logging in again. And in the first 90 seconds after login, when the boot
+layout still follows resolution changes, it decides whether the PersonalMenu
+fits by the old scale.
 
 xfwm4 can't make `MENU` blink, scroll the title or show the task address
 like the original title bar does. That would need a window manager of my own.
