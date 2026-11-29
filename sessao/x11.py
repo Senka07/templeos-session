@@ -39,6 +39,9 @@ _f('XKeysymToString', c_char_p, [c_ulong])
 _f('XkbKeycodeToKeysym', c_ulong, [c_void_p, c_ubyte, c_int, c_int])
 _f('XQueryKeymap', c_int, [c_void_p, c_char * 32])
 _f('XGetSelectionOwner', c_ulong, [c_void_p, c_ulong])
+_f('XSetSelectionOwner', c_int, [c_void_p, c_ulong, c_ulong, c_ulong])
+_f('XCreateSimpleWindow', c_ulong, [c_void_p, c_ulong, c_int, c_int, c_uint, c_uint,
+                                    c_uint, c_ulong, c_ulong])
 
 _TRATADOR = ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda d, e: 0)
 x11.XSetErrorHandler.argtypes = [ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)]

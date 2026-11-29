@@ -32,8 +32,8 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11
-from texto import C, RAIZ, BLUE, BROWN, WHITE, YELLOW, rgb, escreve
+import x11, bandeja
+from texto import C, RAIZ, BLUE, BROWN, WHITE, YELLOW, rgb, escreve, para_glifos
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
 MOSTRA_TECLA = os.environ.get('TEMPLEOS_TECLA', '1') != '0'
@@ -280,10 +280,21 @@ class Topo(Gtk.Window):
         self.set_decorated(False)
         self.set_app_paintable(True)
         self.stick()
-        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK |
+                        Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.SCROLL_MASK)
         self.connect('button-press-event', self.clique)
+        self.connect('motion-notify-event', self.move_ponteiro)
+        self.connect('leave-notify-event', lambda *_: setattr(self, 'sobre', None))
+        self.connect('scroll-event', self.rola)
         self.connect('draw', self.desenha)
         self.connect('realize', lambda w: reserva_topo(w.get_window(), C, self.largura))
+        # Bandeja: os icones SNI sao desenhados aqui; os XEMBED sao janelas
+        # dos apps, adotadas por Gtk.Socket dentro deste Gtk.Fixed.
+        self.fixo = Gtk.Fixed()
+        self.add(self.fixo)
+        self.bandeja = bandeja.Bandeja(self.queue_draw, self.fixo)
+        self.lugares = []   # (coluna, item) da bandeja no ultimo desenho
+        self.sobre = None   # item sob o ponteiro: o titulo dele ocupa o campo da tecla
         self.ajusta(largura)
         GLib.timeout_add(33, self.quadro)
 
@@ -306,7 +317,37 @@ class Topo(Gtk.Window):
         atual = (x11.propriedade(x11.RAIZ, '_NET_CURRENT_DESKTOP') or [0])[0]
         return n, atual
 
+    def poe_socket(self, s, col):
+        if getattr(s, 'coluna', None) != col:
+            s.coluna = col
+            self.fixo.move(s, col * C, 0)
+
+    def item_em(self, x):
+        col = int(x // C)
+        for c, item in self.lugares:
+            if c == col:
+                return item
+        return None
+
+    def move_ponteiro(self, _w, ev):
+        self.sobre = self.item_em(ev.x)
+
+    def rola(self, _w, ev):
+        item = self.item_em(ev.x)
+        if isinstance(item, bandeja.Item):
+            d = {Gdk.ScrollDirection.UP: (-1, 'vertical'), Gdk.ScrollDirection.DOWN: (1, 'vertical'),
+                 Gdk.ScrollDirection.LEFT: (-1, 'horizontal'),
+                 Gdk.ScrollDirection.RIGHT: (1, 'horizontal')}.get(ev.direction)
+            if d:
+                item.rola(*d)
+        return True
+
     def clique(self, _w, ev):
+        item = self.item_em(ev.x)
+        if isinstance(item, bandeja.Item):
+            # o menu abre logo abaixo do icone
+            item.clique(ev.button, int(ev.x_root - ev.x + (ev.x // C) * C), C)
+            return True
         n, _ = self.areas()
         i = int(ev.x // C) - self.col_areas()
         if ev.button == 1 and i >= 0 and i % 2 == 0 and i // 2 < n:
@@ -316,6 +357,7 @@ class Topo(Gtk.Window):
     def quadro(self):
         if MOSTRA_TECLA:
             self.teclado.atualiza()
+        self.bandeja.eventos_x()
         self.queue_draw()
         return True
 
@@ -340,14 +382,37 @@ class Topo(Gtk.Window):
                 escreve(cr, self.col_areas() + 2 * i, 0, chr(ord('C') + i),
                         *((BLUE, WHITE) if i == atual else (WHITE, BLUE)))
             livre += 2 * n
-        if MOSTRA_TECLA:
-            # 18 colunas encostadas na direita, como no original; em tela estreita
-            # encolhe para nao escrever por cima da carga das CPUs e das areas
-            largura = min(18, self.cols - livre)
-            if largura > 0:
-                escreve(cr, self.cols - largura, 0,
-                        self.teclado.nome[-largura:].rjust(largura), YELLOW, BLUE)
-        return True
+        # Bandeja encostada no campo da tecla. Ela tem prioridade: em tela
+        # estreita o campo da tecla e que encolhe.
+        itens = self.bandeja.visiveis()
+        n = max(0, min(len(itens), self.cols - livre - 1))
+        largura = min(18, self.cols - livre - (n + 1 if n else 0)) if MOSTRA_TECLA else 0
+        largura = max(largura, 0)
+        col = self.cols - largura - (1 if largura and n else 0) - n
+        self.lugares = []
+        for i, item in enumerate(itens):
+            if i >= n:
+                if not isinstance(item, bandeja.Item):
+                    self.poe_socket(item, -2)  # sem lugar: fora da tela
+                continue
+            c = col + i
+            self.lugares.append((c, item))
+            if isinstance(item, bandeja.Item):
+                sup = item.desenho()
+                if sup:
+                    cr.set_source_surface(sup, c * C, 0)
+                    cr.paint()
+            else:
+                self.poe_socket(item, c)
+        if (largura > 0 and isinstance(self.sobre, bandeja.Item)
+                and any(self.sobre is it for _, it in self.lugares)):
+            escreve(cr, self.cols - largura, 0,
+                    para_glifos(self.sobre.titulo())[:largura].rjust(largura), WHITE, BLUE)
+        elif largura > 0:
+            # 18 colunas encostadas na direita, como no original
+            escreve(cr, self.cols - largura, 0,
+                    self.teclado.nome[-largura:].rjust(largura), YELLOW, BLUE)
+        return False   # e o Gtk.Fixed (icones XEMBED) desenha por cima
 
 class Fundo(Gtk.Window):
     def __init__(self, estado, largura, altura):

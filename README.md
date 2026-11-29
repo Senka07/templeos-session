@@ -92,6 +92,20 @@ and previous go over MPRIS to whichever player is playing, on the session bus
 or the user bus. That's `sessao/midia.py`; TempleOS itself has no volume, only
 Ctrl+Alt+M, which now shows the same notification.
 
+TempleOS has no system tray either, but Steam, Discord or a network applet
+vanish without one. Their icons sit in the status line, left of the last key,
+one per text cell. Icons that come as data or as an icon name
+(StatusNotifierItem, which most apps use now) are redrawn at 16x16 in the 16
+TempleOS colors, with no shades. Their menus open as DolDoc documents: one item
+per line, `<<` to come back from a submenu, arrows and Enter work, Esc or a
+click outside closes. Left click activates, middle click is the secondary
+action, right click is the menu and the wheel scrolls. An icon asking for
+attention blinks like the original's `Blink()`, and pointing at one shows its
+name where the last key goes. Old XEMBED icons (Wine, GtkStatusIcon) are
+windows the app draws itself, so those keep their own colors.
+`TEMPLEOS_BANDEJA=0` turns the tray off and `TEMPLEOS_BANDEJA_CORES=0` keeps
+the original colors. That's `sessao/bandeja.py`, run inside the wallpaper.
+
 Ctrl+Alt+L locks the screen with a small program of its own, `trava/trava.c`.
 TempleOS has no lock screen and no passwords, so this one is made of its
 windows: blue background, the status line clock, a double line window with a
@@ -303,7 +317,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`midia.py` the volume and media keys, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 
@@ -568,6 +582,11 @@ need the real system and just say so, and 3D meshes and a few rare sprite types
 aren't drawn. It leaves out `Adam/God/HSNotes.DD` and
 `Demo/AcctExample/PersonalNotes.DD`, which have offensive content. About 20 of
 the 5674 links are broken because they point to files that aren't in the ISO.
+
+Qt apps pick between the two tray protocols when they start, so a Qt app
+that was already open when the tray came up (after updating, say) only shows
+its icon once it's restarted. Tray tooltips only show the title, and menu
+items show no icons.
 
 Notifications only show text, no icons. The only sound is the beep on critical
 ones; a `sound-name` or `sound-file` an app asks for is ignored.
