@@ -336,6 +336,23 @@ TEMPLEOS_TELA=1366x768 sh sessao/testar.sh
 sh sessao/parar-teste.sh                  # stops only the test
 ```
 
+Before pushing a change I run the smoke test. It starts the same test session,
+waits for the wallpaper and the boot screen, then resizes the Xephyr window a
+few times (which is a RandR change inside it), and at each step checks that
+the session's processes are alive, the wallpaper and the status line cover the
+new screen, the right edge of the screen isn't black, the first terminal still
+fits, and no traceback showed up in the log. It saves a screenshot per step and
+a contact sheet, and exits with 1 if anything failed:
+
+```sh
+python3 sessao/fumaca.py            # about 20 seconds
+python3 sessao/fumaca.py --manter   # leaves the test running at the end
+```
+
+It can't go above your monitor's size, since Xephyr is a window on it, so a
+change of scale (which needs 1280x960 or more on a 1280x1024 monitor) isn't
+covered.
+
 ## Making it yours
 
 Everything you'd want to change is in `~/.config/templeos/`. These files are
