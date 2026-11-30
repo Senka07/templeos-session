@@ -38,6 +38,19 @@ if [ "$TEMPLEOS_TELA_ACESA" != 0 ]; then
   xset s off s noblank -dpms
 fi
 
+# Resolucao: o X sobe na nativa do monitor. Com TEMPLEOS_RESOLUCAO a sessao ja
+# nasce na escolhida, em vez de trocar com tudo aberto. Na saida marcada como
+# primaria, ou na primeira conectada.
+if [ -n "$TEMPLEOS_RESOLUCAO" ] && command -v xrandr >/dev/null; then
+  saida=$(xrandr --query | awk '/ connected primary/ {print $1; exit}')
+  [ -n "$saida" ] || saida=$(xrandr --query | awk '/ connected/ {print $1; exit}')
+  [ -n "$saida" ] && xrandr --output "$saida" --mode "$TEMPLEOS_RESOLUCAO"
+fi
+
+# Tela de boot (boot.py): o texto do kernel do original ate o fundo aparecer.
+# Logo no comeco, para cobrir o resto subindo.
+[ "$TEMPLEOS_BOOT" != 0 ] && python3 "$D/boot.py" &
+
 # Escala (ver escala.py): o maior multiplo de 640x480 que cabe na tela, 2x em
 # 1280x1024. Da o tema do xfwm4, o tamanho do cursor e a copia do
 # xsettingsd.conf com ele. O fundo.py acerta o resto e segue as trocas.

@@ -428,6 +428,8 @@ def botao_term():
     cr.paint()
     return n
 
+PINTADO = '_TEMPLEOS_FUNDO_PINTADO'
+
 class Fundo(Gtk.Window):
     def __init__(self, estado, largura, altura):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -439,6 +441,7 @@ class Fundo(Gtk.Window):
         self.stick()
         self.term = botao_term()
         self.piscando = False
+        self.pintado = False
         self.ajusta(largura, altura)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('button-press-event', self.clique)
@@ -483,6 +486,11 @@ class Fundo(Gtk.Window):
         if self.piscando:
             cr.set_source_surface(self.term, self.botao[0], self.botao[1])
             cr.paint()
+        if not self.pintado:
+            self.pintado = True
+            # a tela de boot (boot.py) espera por isto para sair; o PID, para
+            # ela nao confiar no aviso de uma sessao anterior no mesmo X
+            GLib.idle_add(lambda: x11.define_cardinais(x11.RAIZ, PINTADO, [os.getpid()]) and False)
         return True
 
 def main():

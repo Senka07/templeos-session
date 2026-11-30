@@ -36,6 +36,19 @@ change the scale, the wallpaper, shortcuts and notification processes restart
 themselves at the new one. `TEMPLEOS_ESCALA` in `sessao.conf` fixes it at 1 to
 4. That's `sessao/escala.py`.
 
+While the session starts, the screen shows the original's boot text, the
+lines `Kernel/KMain.HC` prints with `RawPutChar` before there's a window
+manager: white on black, no colors, the version and kernel compile time,
+`Enable IRQ's`, the drive report from `DrvRep`, `MultiCore Start` and
+`Loading Compiler`. The data is your machine's: the compile time of the Linux
+kernel you're running, and your mounted drives with the letters the prompt
+uses (C: is `/`). Linux has no ATA ports to print, so those two columns are
+the device's major and minor numbers. It stays until the wallpaper has drawn
+itself, and a click closes it. `TEMPLEOS_BOOT=0` turns it off. If your
+monitor's native mode isn't the one you use, `TEMPLEOS_RESOLUCAO` (like
+`1280x1024`) makes the session start in yours instead of switching after
+everything is open. That's `sessao/boot.py`.
+
 Windows are managed by xfwm4 with a generated theme. The focused window gets
 the double line border and the others the single line, which is the
 `solid = task==sys_focus_task` test from `Adam/Gr/GrScrn.HC`. The title bar has
