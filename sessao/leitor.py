@@ -5,6 +5,8 @@ Abre os documentos da ISO como o editor do original os mostra: cores, links,
 arvores que abrem e fecham, sprites. O formato e o layout estao em doldoc.py.
 
   leitor.py [nome]   nome como no TempleOS (::/Doc/Welcome.DD, MN:Print, HI:DolDoc)
+  leitor.py MP:ls    man page do Linux (MP:printf(3) com a secao)
+  leitor.py LF:/etc/fstab   arquivo de texto do Linux
 
 Teclas, as do original onde existem: Esc volta um documento (na raiz fecha),
 setas/PgUp/PgDn/Home/End rolam, Tab passa pelos links, Enter ou Espaco segue,
@@ -20,7 +22,7 @@ import cairo
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
-import doldoc
+import doldoc, manual
 from texto import GLIFOS, PALETA, RAIZ
 
 sys.path.insert(0, os.path.join(RAIZ, 'extracao'))
@@ -189,10 +191,22 @@ class Leitor(Gtk.Window):
             elif tipo == 'BF':
                 livro, _, agulha = resto.partition(',')
                 self.biblia(livro, agulha)
+            elif tipo == 'MP':      # do Linux, nao do original: ver manual.py
+                self.vai(manual.man(resto, self.colunas_texto()))
+            elif tipo == 'LF':
+                self.vai(manual.arquivo(resto))
             else:
                 raise doldoc.Erro('Needs the running system: ' + alvo)
         except (doldoc.Erro, ValueError, OSError) as e:
             self.mostra_aviso(str(e))
+
+    def colunas_texto(self):
+        """Largura para formatar uma man page: a da janela, ou a inicial se
+        ela ainda nao foi mostrada. Uma coluna a menos, para a rolagem."""
+        largura = self.get_allocated_width()
+        if largura < 10 * self.cel:
+            largura = self.get_default_size()[0]
+        return max(40, largura // self.cel - 1)
 
     def vai(self, doc, agulha=None, ocorrencia=1, linha=None):
         abertos, parte = {}, None

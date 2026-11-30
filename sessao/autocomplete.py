@@ -6,7 +6,9 @@ mostra, numa janela no canto (ACDocRst(51,13): coluna 51, linha 13), a
 "Word:", ate 10 palavras conhecidas que comecam com ela (F01..F10, as mais
 usadas primeiro) e 10 palavras do dicionario a partir dela, em ordem
 alfabetica (0..9). Ctrl+F1..F10 e Ctrl+0..9 trocam a palavra pela escolhida;
-Ctrl+Shift+0..9 mostram a definicao.
+Ctrl+Shift+0..9 mostram a definicao. Ctrl+Shift+F1..F10, que no original
+pulam para o codigo-fonte da palavra, abrem aqui o arquivo, o script ou a man
+page dela no leitor.
 
 Aqui quem sabe a palavra e o zsh (sessao/autocomplete.zsh): a cada tecla ele
 pergunta a este processo por um socket Unix, e o processo responde a lista e
@@ -20,6 +22,8 @@ Protocolo, uma linha por pedido, campos separados por TAB:
   Q janela pasta historico palavra  ->  F1..F10 (sep. 0x1F) 0x1E dic0..dic9
   D palavra                         ->  abre a definicao; responde "ok"
   E janela                          ->  esconde a janela (linha aceita)
+  L alvo                            ->  abre o leitor em MP:nome ou LF:/arquivo
+                                        (Ctrl+Shift+F1..F10, ver autocomplete.zsh)
 """
 import bisect, collections, heapq, os, re, socket, struct, subprocess, sys
 import gi
@@ -27,7 +31,8 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
 import x11
 from doc import Doc, trecho
 from texto import C, RAIZ, BLUE, GREEN, PURPLE, RED, LTGRAY, WHITE, LTBLUE, escreve, para_glifos
@@ -343,6 +348,12 @@ class Servico:
             return 'ok'
         if c[0] == 'E':
             self.janela.hide()
+            return 'ok'
+        if c[0] == 'L' and len(c) >= 2 and c[1][:3] in ('MP:', 'LF:'):
+            # Ctrl+Shift+F1..F10: o leitor num processo proprio, como o Help
+            subprocess.Popen([sys.executable, os.path.join(AQUI, 'leitor.py'), c[1]],
+                             start_new_session=True, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
             return 'ok'
         return ''
 

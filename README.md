@@ -120,7 +120,12 @@ corner (column 51, line 13 of the original screen, like `ACDocRst(51,13)`)
 shows the word, up to ten known words that start with it (F01 to F10, the most
 used first) and ten dictionary words from there on (0 to 9). Ctrl+F1 to F10
 and Ctrl+0 to 9 swap the word for one of them, and Ctrl+Shift+0 to 9 opens the
-definition, as in `Doc/KeyAlloc.DD`. The known words are the ones in your zsh
+definition, as in `Doc/KeyAlloc.DD`. In the original, Ctrl+Shift+F1 to F10
+jump to the source code of F01 to F10. Here they open it in the help reader:
+a file from the current folder opens as is, a command that's a script opens
+its source, and any other command opens its man page. Those keys were kitty's
+own shortcuts (its docs, editing and reloading its config), so the session's
+`kitty.conf` gives them to the terminal. The known words are the ones in your zsh
 history and the names in the current folder, which is the closest thing a
 shell has to the original's words from every document it has seen. The
 dictionary is the original's, the 1913 Webster in `ACWords.DATA` and
@@ -206,6 +211,15 @@ the reader pulled out of the ISO for the PersonalMenu.
 
 Super+F1 and the graphics overview from `Doc/GraphicsOverview.DD`. That stack
 of pages is one sprite embedded in the document.
+
+The reader also opens Linux man pages, since TempleOS has no man and its help
+is DolDoc. `Man ls` (or `Man printf 3`) in the session terminal formats the
+page with `man` at the window's width and turns it into DolDoc with the
+colors of the original's help pages: the title centered in purple like
+`Doc/KeyAlloc.DD`, section names in purple, options in green like the keys
+there, arguments underlined, and every reference like `dircolors(1)` is a red
+link you can follow. Plain `man` still works as before. That's
+`sessao/manual.py`.
 
 ![HolyC source with a sprite between the comment and the code](docs/source.png)
 

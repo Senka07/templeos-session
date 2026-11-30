@@ -21,3 +21,10 @@ alias fastfetch='fastfetch -c "$TEMPLEOS_CFG/fastfetch.jsonc"'
 
 # AutoComplete do original: a janela no canto, Ctrl+F1..F10 e Ctrl+0..9
 [[ -r '@RAIZ@/sessao/autocomplete.zsh' ]] && source '@RAIZ@/sessao/autocomplete.zsh'
+
+# Man ls, Man printf 3: a man page no leitor DolDoc, como a ajuda do original.
+# O man de sempre continua o mesmo.
+Man() {
+  (( $# )) || { print -u2 'usage: Man page [section]'; return 1 }
+  python3 '@RAIZ@/sessao/leitor.py' "MP:$1${2:+($2)}" >/dev/null 2>&1 &!
+}

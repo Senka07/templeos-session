@@ -5,8 +5,10 @@
 #   Ctrl+F1..F10       troca a palavra pela sugestao F01..F10 (historico e pasta)
 #   Ctrl+0..9          troca pela palavra 0..9 do dicionario
 #   Ctrl+Shift+0..9    mostra a definicao dela
-# Ctrl+0..9 e Ctrl+Shift+0..9 chegam pelas sequencias que o kitty.conf da
-# sessao manda (o terminal normal nao distingue Ctrl+1 de 1).
+#   Ctrl+Shift+F1..F10 abre no leitor o "codigo-fonte" da sugestao F01..F10
+# Ctrl+0..9, Ctrl+Shift+0..9 e Ctrl+Shift+F1..F10 chegam pelas sequencias que
+# o kitty.conf da sessao manda (o terminal normal nao distingue Ctrl+1 de 1, e
+# Ctrl+Shift+F1..F10 sao atalhos do proprio kitty).
 
 zmodload zsh/net/socket 2>/dev/null || return 0
 autoload -Uz add-zle-hook-widget add-zsh-hook
@@ -53,6 +55,21 @@ _ac_troca() {
   LBUFFER=${LBUFFER[1,$(( ${#LBUFFER} - ${#_ac_palavra} ))]}$1
 }
 
+# No original Ctrl+Shift+F1..F10 pulam para onde a palavra e definida no
+# codigo. Num shell: arquivo da pasta, ele mesmo; comando que e um script, o
+# script; senao, a man page. O leitor e aberto pelo servico.
+_ac_fonte() {
+  local w=$1 p=
+  [[ -n $w ]] || return 0
+  if [[ -f $w ]]; then
+    _ac_pede $'L\t'"LF:${w:a}"
+  elif p=$(whence -p -- $w 2>/dev/null) && [[ $(head -c2 -- $p 2>/dev/null) == '#!' ]]; then
+    _ac_pede $'L\t'"LF:$p"
+  else
+    _ac_pede $'L\t'"MP:$w"
+  fi
+}
+
 () {
   local i
   local -a fs=( '\e[1;5P' '\e[1;5Q' '\e[1;5R' '\e[1;5S' '\e[15;5~' '\e[17;5~'
@@ -62,6 +79,12 @@ _ac_troca() {
     zle -N _ac_f$i
     bindkey -M emacs $fs[i] _ac_f$i
     bindkey -M viins $fs[i] _ac_f$i
+  done
+  for i in {1..10}; do
+    functions[_ac_src$i]="_ac_fonte \"\${_ac_locais[$i]}\""
+    zle -N _ac_src$i
+    bindkey -M emacs "\e[92$((i - 1))~" _ac_src$i
+    bindkey -M viins "\e[92$((i - 1))~" _ac_src$i
   done
   for i in {0..9}; do
     functions[_ac_d$i]="_ac_troca \"\${_ac_dic[$((i + 1))]}\""
