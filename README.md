@@ -33,9 +33,9 @@ font is made of pixels, and at 1.5x the pixels in a letter would come out in two
 sizes. The status line, window frames and titles, menus, notifications, the
 cursor and the lock screen follow it. If the resolution changes enough to
 change the scale, the wallpaper, shortcuts and notification processes restart
-themselves at the new one. `"escala"` in `tema.json` picks one yourself (see
-"Making it yours"), and `TEMPLEOS_ESCALA` in `sessao.conf` fixes it at 1 to 4
-over everything. That's `sessao/escala.py`.
+themselves at the new one. `"scale"` in `theme.json` picks one yourself (see
+"Making it yours"), and `TEMPLEOS_SCALE` in `session.conf` fixes it at 1 to 4
+over everything. That's `session/scale.py`.
 
 While the session starts, the screen shows the original's boot text, the
 lines `Kernel/KMain.HC` prints with `RawPutChar` before there's a window
@@ -46,9 +46,9 @@ kernel you're running, and your mounted drives with the letters the prompt
 uses (C: is `/`). Linux has no ATA ports to print, so those two columns are
 the device's major and minor numbers. It stays until the wallpaper has drawn
 itself, and a click closes it. `TEMPLEOS_BOOT=0` turns it off. If your
-monitor's native mode isn't the one you use, `TEMPLEOS_RESOLUCAO` (like
+monitor's native mode isn't the one you use, `TEMPLEOS_RESOLUTION` (like
 `1280x1024`) makes the session start in yours instead of switching after
-everything is open. That's `sessao/boot.py`.
+everything is open. That's `session/boot.py`.
 
 Windows are managed by xfwm4 with a generated theme. The focused window gets
 the double line border and the others the single line, which is the
@@ -95,7 +95,7 @@ in the middle of the code, and HolyC highlighted by the same state machine as
 defined. Esc goes back one document, also like the original.
 
 Notifications are DolDoc documents in the top right corner, from a small
-`org.freedesktop.Notifications` service in `sessao/avisos.py`: the app name as
+`org.freedesktop.Notifications` service in `session/notifications.py`: the app name as
 the title, the summary in red, the body in blue, actions as `$BT$` buttons.
 While the screen is locked they wait in a queue, so nobody reads them over your
 shoulder.
@@ -105,15 +105,15 @@ wrong, the PC speaker at `Snd(62)` for half a second. It beeps when the
 notification arrives, even with the screen locked, since the sound gives away
 nothing of the text. An update to one that was already critical (a battery
 going down) doesn't beep again, a burst of them beeps once, and an app can
-ask for silence with the `suppress-sound` hint. `TEMPLEOS_BIPE=0` in
-`sessao.conf` keeps them all quiet.
+ask for silence with the `suppress-sound` hint. `TEMPLEOS_BEEP=0` in
+`session.conf` keeps them all quiet.
 
 The volume and media keys work too, since there's no XFCE panel here to catch
 them. Volume goes in steps of 5% (1% with Shift) through `wpctl`, and shows as
 a notification with a bar of CP437 blocks, from the `value` hint. Holding the
 key updates the same window instead of stacking new ones. Play, pause, next
 and previous go over MPRIS to whichever player is playing, on the session bus
-or the user bus. That's `sessao/midia.py`; TempleOS itself has no volume, only
+or the user bus. That's `session/media.py`; TempleOS itself has no volume, only
 Ctrl+Alt+M, which now shows the same notification.
 
 AutoComplete works in the session terminal. As you type, a window in the
@@ -130,14 +130,14 @@ own shortcuts (its docs, editing and reloading its config), so the session's
 history and the names in the current folder, which is the closest thing a
 shell has to the original's words from every document it has seen. The
 dictionary is the original's, the 1913 Webster in `ACWords.DATA` and
-`ACDefs.DATA`, read from `iso-extraida/`; without it, `/usr/share/dict/words`
+`ACDefs.DATA`, read from `iso-extracted/`; without it, `/usr/share/dict/words`
 with no definitions. The window only shows while that terminal has the focus.
 To give Ctrl+F1 to F10 back to AutoComplete, the session removes xfwm4's
 Ctrl+F1 to F10 workspace shortcuts (only if they're still the defaults);
 `TEMPLEOS_AC_CTRL_F=0` keeps them. Ctrl+0 to 9 reach zsh through sequences
 the session's `kitty.conf` sends, which also means Ctrl+Shift+digit no longer
-picks a kitty window there. That's `sessao/autocomplete.py` and
-`sessao/autocomplete.zsh`.
+picks a kitty window there. That's `session/autocomplete.py` and
+`session/autocomplete.zsh`.
 
 TempleOS has no system tray either, but Steam, Discord or a network applet
 vanish without one. Their icons sit in the status line, left of the last key,
@@ -150,17 +150,17 @@ action, right click is the menu and the wheel scrolls. An icon asking for
 attention blinks like the original's `Blink()`, and pointing at one shows its
 name where the last key goes. Old XEMBED icons (Wine, GtkStatusIcon) are
 windows the app draws itself, so those keep their own colors.
-`TEMPLEOS_BANDEJA=0` turns the tray off and `TEMPLEOS_BANDEJA_CORES=0` keeps
-the original colors. That's `sessao/bandeja.py`, run inside the wallpaper.
+`TEMPLEOS_TRAY=0` turns the tray off and `TEMPLEOS_TRAY_COLORS=0` keeps
+the original colors. That's `session/tray.py`, run inside the wallpaper.
 
-Ctrl+Alt+L locks the screen with a small program of its own, `trava/trava.c`.
+Ctrl+Alt+L locks the screen with a small program of its own, `lock/lock.c`.
 TempleOS has no lock screen and no passwords, so this one is made of its
 windows: blue background, the status line clock, a double line window with a
 Bible passage picked by the oracle, and the password field.
 
 The original has no screen saver either, so by default the screen never locks
-by itself. Set `TEMPLEOS_BLOQUEIO_MIN` in `sessao.conf` and it locks after that
-many minutes without keyboard or mouse. `sessao/protetor.py` owns
+by itself. Set `TEMPLEOS_LOCK_MIN` in `session.conf` and it locks after that
+many minutes without keyboard or mouse. `session/screensaver.py` owns
 `org.freedesktop.ScreenSaver`, so when Firefox, VLC or OBS ask the screen to
 stay on during a video, the countdown waits, and so does the monitor if you
 let it sleep. Flatpak apps get there too, through the desktop portal.
@@ -205,7 +205,7 @@ anything that runs in a terminal gets the font and the palette.
 
 ![Thunar with its own theme, showing the menu sprites](docs/thunar.png)
 
-Super+E opens Thunar with its own theme. This is `dados/menu`, the sprites
+Super+E opens Thunar with its own theme. This is `data/menu`, the sprites
 the reader pulled out of the ISO for the PersonalMenu.
 
 ![The help reader showing the graphics overview](docs/help.png)
@@ -220,7 +220,7 @@ colors of the original's help pages: the title centered in purple like
 `Doc/KeyAlloc.DD`, section names in purple, options in green like the keys
 there, arguments underlined, and every reference like `dircolors(1)` is a red
 link you can follow. Plain `man` still works as before. That's
-`sessao/manual.py`.
+`session/manual.py`.
 
 ![HolyC source with a sprite between the comment and the code](docs/source.png)
 
@@ -278,11 +278,11 @@ Ctrl+plus and Ctrl+minus change the text between 8, 12 and 16 px.
 
 Since F6, F7 and Ctrl+M are grabbed globally, apps won't see them. Firefox
 uses F6 and F7, mc and htop use them too, and Ctrl+M is Enter in a terminal.
-If that bothers you, that part is in `sessao/atalhos.py`, in `main()`.
+If that bothers you, that part is in `session/shortcuts.py`, in `main()`.
 
 There's also a set of shortcuts that just launch programs (Super+K for a
 terminal, Super+E for Thunar, Alt+F2 for the app finder and so on). Those
-live in `~/.config/templeos/programas.json` and you can change them freely.
+live in `~/.config/templeos/programs.json` and you can change them freely.
 
 ## Install
 
@@ -309,13 +309,13 @@ sudo install -m644 build/templeos.desktop /usr/share/xsessions/
 Log out and choose "TempleOS" in the session list. Any login manager that reads
 `/usr/share/xsessions` should work. I use LightDM. If the screen locker ever
 fails, it falls back to `dm-tool lock`, so on GDM or SDDM set
-`TEMPLEOS_RESERVA_BLOQUEIO` in `sessao.conf` to a locker you have.
+`TEMPLEOS_FALLBACK_LOCK` in `session.conf` to a locker you have.
 
 The first time, test the locker with a timeout. It opens by itself after that
 many seconds, so a problem with your password setup can't lock you out:
 
 ```sh
-~/.config/templeos/trava --timeout 60; echo $?
+~/.config/templeos/lock --timeout 60; echo $?
 ```
 
 `install.sh` only writes to paths that belong to the session:
@@ -332,9 +332,9 @@ If you have Xephyr (`xorg-server-xephyr`), this opens the whole session in a
 window, with a throwaway HOME:
 
 ```sh
-sh sessao/testar.sh                       # 1280x1024 on :9
-TEMPLEOS_TELA=1366x768 sh sessao/testar.sh
-sh sessao/parar-teste.sh                  # stops only the test
+sh session/test.sh                         # 1280x1024 on :9
+TEMPLEOS_SCREEN=1366x768 sh session/test.sh
+sh session/stop-test.sh                   # stops only the test
 ```
 
 Before pushing a change I run the smoke test. It starts the same test session,
@@ -346,8 +346,8 @@ fits, and no traceback showed up in the log. It saves a screenshot per step and
 a contact sheet, and exits with 1 if anything failed:
 
 ```sh
-python3 sessao/fumaca.py            # about 20 seconds
-python3 sessao/fumaca.py --manter   # leaves the test running at the end
+python3 session/smoke.py            # about 20 seconds
+python3 session/smoke.py --keep     # leaves the test running at the end
 ```
 
 It can't go above your monitor's size, since Xephyr is a window on it, so a
@@ -359,63 +359,63 @@ covered.
 Everything you'd want to change is in `~/.config/templeos/`. These files are
 copied there the first time and never overwritten after that.
 
-`sessao.conf` has the keyboard layout (the session doesn't run xfsettingsd,
+`session.conf` has the keyboard layout (the session doesn't run xfsettingsd,
 so it won't pick up the layout from XFCE), the locker fallback, the minutes
 before the screen locks by itself, and switches to let the monitor sleep, hide
 the last key indicator or start with the menu hidden.
 
 It also takes a list of processes to keep out of the task monitor on the
-wallpaper, `TEMPLEOS_ESCONDE="steam* discord"`. Whatever those programs
+wallpaper, `TEMPLEOS_HIDE="steam* discord"`. Whatever those programs
 started goes with them, so hiding a terminal hides the shells in it too. I
 added it because the monitor shows the busiest processes, and before a
 screenshot I kept having to close things I didn't want in the picture. The
 wallpaper reads the file again when it changes, so there's no need to log out.
 
-`menu.json` is the PersonalMenu. Each icon has a sprite from `dados/menu/`, a
+`menu.json` is the PersonalMenu. Each icon has a sprite from `data/menu/`, a
 label and a command. Programs that aren't installed are left out of the menu,
 so the default list is fine to keep even if you don't use half of it. If you
 installed before the JukeBox existed, your copy still has Audacious on the
 JukeBox sprite; change that line to
-`{"sprite": "JukeBox.png", "rotulo": "JukeBox", "acao": "jukebox"}`.
+`{"sprite": "JukeBox.png", "label": "JukeBox", "action": "jukebox"}`.
 
-`programas.json` is the program shortcuts, as `"Ctrl+Alt+F": "thunar"`.
+`programs.json` is the program shortcuts, as `"Ctrl+Alt+F": "thunar"`.
 
-`tema.json` picks the colors. TempleOS code asks for colors by name (BLUE,
+`theme.json` picks the colors. TempleOS code asks for colors by name (BLUE,
 WHITE, LTBLUE...) and the palette says what RGB each name is. The original
 can change it while running: `GrPaletteSet` in `Adam/Gr/GrPalette.HC`, which
 `Demo/Graphics/Palette.HC` uses to turn the screen gray with `gr_palette_gray`.
-The session works the same way. `{"paleta": "ambar"}` picks one of the
-palettes in `dados/paletas.json`:
+The session works the same way. `{"palette": "amber"}` picks one of the
+palettes in `data/palettes.json`:
 
 | name | what it looks like |
 |---|---|
 | `vga` | the original's, and the default |
-| `cinza` | the original's other palette, 16 grays in order |
-| `ambar`, `fosforo` | amber and green monochrome monitors |
-| `noite` | dark windows with light text, blue wallpaper |
+| `gray` | the original's other palette, 16 grays in order |
+| `amber`, `green` | amber and green monochrome monitors |
+| `night` | dark windows with light text, blue wallpaper |
 | `lain` | dark, in purple and cyan |
 
 A list of 16 colors instead of a name is a palette of your own, in the order
 BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY, DKGRAY, LTBLUE, LTGREEN,
-LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE. `"cores": {"BLUE": "#202060"}` changes
-single colors on top of either. In the session terminal, `Paleta` lists them
-and `Paleta ambar` switches (`Paleta --help` explains it). From anywhere else:
+LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE. `"colors": {"BLUE": "#202060"}` changes
+single colors on top of either. In the session terminal, `Palette` lists them
+and `Palette amber` switches (`Palette --help` explains it). From anywhere else:
 
 ```sh
-python3 sessao/paleta.py usa ambar   # writes tema.json and applies
-python3 sessao/paleta.py aplica      # applies what tema.json says
-python3 sessao/paleta.py             # lists the palettes
-python3 sessao/paleta.py confere     # contrast of the color pairs the session draws
+python3 session/palette.py use amber   # writes theme.json and applies
+python3 session/palette.py apply       # applies what theme.json says
+python3 session/palette.py             # lists the palettes
+python3 session/palette.py check       # contrast of the color pairs the session draws
 ```
 
 Applying regenerates the xfwm4 and Thunar themes, the Thunar icons, the
-terminal config and the fastfetch logo, then writes `paleta.txt`, which is what
+terminal config and the fastfetch logo, then writes `palette.txt`, which is what
 the running programs read. Frames, wallpaper, menus, notifications, the help
 reader and open terminals change within a couple of seconds, without logging
-out. A `tema.json` edited by hand and not applied takes effect at the next
+out. A `theme.json` edited by hand and not applied takes effect at the next
 login.
 
-`tema.json` can also put a picture behind the task monitor. The original's
+`theme.json` can also put a picture behind the task monitor. The original's
 wallpaper is plain blue, but the picture is drawn its way: converted at the
 TempleOS resolution (the screen divided by the scale, 640x512 on 1280x1024),
 enlarged without smoothing, in the palette's colors. Each picture has its own
@@ -423,54 +423,54 @@ filter:
 
 | filter | what it does |
 |---|---|
-| `traco` | line drawing: lines in BLUE, dark areas in LTBLUE, the rest WHITE. On a drawing those are its own lines; on a photo the edges become lines (XDoG). |
-| `cores` | the 16 palette colors with Floyd-Steinberg dithering, the way a VGA card would show a photo |
-| `livre` | the picture as it is, at screen size |
+| `lineart` | line drawing: lines in BLUE, dark areas in LTBLUE, the rest WHITE. On a drawing those are its own lines; on a photo the edges become lines (XDoG). |
+| `colors` | the 16 palette colors with Floyd-Steinberg dithering, the way a VGA card would show a photo |
+| `original` | the picture as it is, at screen size |
 
 ```sh
-Fundo ~/Pictures/lain.png traco --posicao direita   # in the session terminal
-Fundo nenhum                                          # back to plain blue
-Fundo --help                                          # all the options, with examples
-python3 sessao/papel.py previa img.png cores out.png  # just convert, to look at it
+Wallpaper ~/Pictures/lain.png lineart --position right    # in the session terminal
+Wallpaper none                                         # back to plain blue
+Wallpaper --help                                       # all the options, with examples
+python3 session/wallpaper.py preview img.png colors out.png  # just convert, to look at it
 ```
 
-In `tema.json` it's
-`"fundo": {"imagem": "...", "filtro": "traco", "ajuste": "caber", "posicao": "direita", "area": "livre"}`.
-`area` is `livre`, the space between the status line and the task monitor,
-where nothing is written over the picture, or `tela`, the whole screen with
-the task monitor over it. `ajuste` is `caber` (whole picture, blue around it)
-or `cobrir` (fills the area, the rest is cut), `posicao` is `centro`,
-`esquerda` or `direita`, and
-`tinta`, `papel` and `sombra` change the three colors of `traco` (`"sombra":
+In `theme.json` it's
+`"wallpaper": {"image": "...", "filter": "lineart", "fit": "contain", "position": "right", "area": "free"}`.
+`area` is `free`, the space between the status line and the task monitor,
+where nothing is written over the picture, or `screen`, the whole screen with
+the task monitor over it. `fit` is `contain` (whole picture, blue around it)
+or `cover` (fills the area, the rest is cut), `position` is `center`,
+`left` or `right`, and
+`ink`, `paper` and `shadow` change the three colors of `lineart` (`"shadow":
 null` leaves it out). Transparent parts of a PNG show the blue. The wallpaper
-picks up changes to `tema.json` within two seconds, and the converted picture
+picks up changes to `theme.json` within two seconds, and the converted picture
 is cached in `~/.cache/templeos/` until the picture, the options, the palette
 or the screen size change.
 
-The task monitor has three sizes, set with `"monitor"` in `tema.json` or
-`python3 sessao/papel.py monitor compacto`:
+The task monitor has three sizes, set with `"monitor"` in `theme.json` or
+`python3 session/wallpaper.py monitor compact`:
 
 | size | per CPU | lines with 4 CPUs |
 |---|---|---|
-| `completo` | the two busiest tasks, each with the yellow line of where the kernel stopped its threads, like the original | 24 |
-| `compacto` | the busiest task (the default) | 12 |
-| `minimo` | only the load and context switches | 7 |
+| `full` | the two busiest tasks, each with the yellow line of where the kernel stopped its threads, like the original | 24 |
+| `compact` | the busiest task (the default) | 12 |
+| `minimal` | only the load and context switches | 7 |
 
 Its band at the bottom keeps the height of the chosen size, so the picture
 above doesn't change size every second, and it never takes more than 40% of
 the screen: on a small screen or with many CPUs the monitor drops to the next
-size that fits. On 1280x1024 with 4 CPUs, `compacto` leaves 1280x816 for the
+size that fits. On 1280x1024 with 4 CPUs, `compact` leaves 1280x816 for the
 picture.
 
-`tema.json` also has the sizes and the fonts:
+`theme.json` also has the sizes and the fonts:
 
 ```json
-"escala": "auto",
-"terminal": {"fonte": "Temple Std", "tamanho": 12},
-"thunar":   {"fonte": "Temple Std", "tamanho": 8}
+"scale": "auto",
+"terminal": {"font": "Temple Std", "size": 12},
+"thunar":   {"font": "Temple Std", "size": 8}
 ```
 
-`escala` is the size of everything the session draws (frames, titles, menus,
+`scale` is the size of everything the session draws (frames, titles, menus,
 status line, notifications, task monitor, cursor, lock screen): `auto` or 1
 to 4. A chosen scale can go past the automatic one up to the point where half
 the original screen still fits (320x240 TempleOS pixels, so 3x on 1280x1024);
@@ -485,49 +485,56 @@ have the Ultimate Oldschool PC Font Pack installed, its `Ac437` fonts are the
 same era as the VGA palette. In the session terminal:
 
 ```sh
-Fonte                                   # what's applied, and the terminal cell size
-Fonte terminal 16                       # same font, 16 px
-Fonte terminal "Ac437 IBM VGA 8x16" 16
-Fonte thunar 16
-Fonte escala 3                          # or auto
-Fonte lista vga                         # monospace fonts with "vga" in the name
-Fonte padrao                            # back to the defaults (or: Fonte padrao terminal)
-Fonte --help
+Font                                    # what's applied, and the terminal cell size
+Font terminal 16                        # same font, 16 px
+Font terminal "Ac437 IBM VGA 8x16" 16
+Font thunar 16
+Font scale 3                            # or auto
+Font list vga                           # monospace fonts with "vga" in the name
+Font default                            # back to the defaults (or: Font default terminal)
+Font --help
 ```
 
-That's `sessao/fontes.py`, which writes `tema.json` and applies it the same way
-as the palette (`paleta.py aplica` applies both): the applied choice goes to
-`fontes.json`, open terminals reload their config, Thunar restarts if it has
+That's `session/fonts.py`, which writes `theme.json` and applies it the same way
+as the palette (`palette.py apply` applies both): the applied choice goes to
+`fonts.json`, open terminals reload their config, Thunar restarts if it has
 no window open, and a new scale restarts the wallpaper, shortcuts,
 notifications and AutoComplete in it within two seconds. The first terminal's
 size at login is worked out from the cell of the chosen font.
 
-The code is in Portuguese, both names and comments, because it's my first
-language. The file names map like this: `fundo.py` is the wallpaper,
-`atalhos.py` the shortcuts and menu, `deus.py` the oracle and the hymn,
-`musica.py` the `Play()` engine, `jukebox.py` and `psalmody.py` the JukeBox
-and its song files,
-`doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
-glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`escala.py` the scale, `fontes.py` the fonts and sizes, `paleta.py` the colors, `papel.py` the wallpaper picture, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
-service, `ponte-systemd.py` the systemd bridge described below, and
-`bloqueio.py` plus `trava/` the screen locker.
+A map of the code in `session/`: `background.py` is the wallpaper and the
+status line, `shortcuts.py` the shortcuts and menu, `god.py` the oracle and
+the hymn, `music.py` the `Play()` engine, `jukebox.py` and `psalmody.py` the
+JukeBox and its song files, `doc.py` the DolDoc-style windows, `text.py` draws
+text straight from the glyphs, `notifications.py` is notifications,
+`doldoc.py`, `reader.py` and `manual.py` the help reader, `scale.py` the
+scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
+`wallpaper.py` the wallpaper picture, `autocomplete.py` and
+`autocomplete.zsh` the AutoComplete, `media.py` the volume and media keys,
+`tray.py` the system tray, `zoom.py` the zoom, `grid.py` the mouse grid,
+`screensaver.py` the screen saver service, `systemd-bridge.py` the systemd
+bridge described below, and `screenlock.py` plus `lock/` the screen locker.
+
+Older installs had the code, the config files and their keys in Portuguese.
+`install.sh` converts `~/.config/templeos` once (after a backup to
+`~/.config/templeos.backup-DATE`) and renames an old `iso-extraida/` to
+`iso-extracted/`.
 
 ## Rebuilding from the ISO
 
-The font, the sprites and the text files are already in `dados/` and `fonte/`,
+The font, the sprites and the text files are already in `data/` and `font/`,
 so you don't need the ISO to install. You do need it for the help reader, to
 have the menu logo boot TempleOS in QEMU, or to regenerate those files. Get
 `TempleOS.ISO` from templeos.org and:
 
 ```sh
 mkdir -p iso && cp ~/Downloads/TempleOS.ISO iso/
-python3 extracao/redsea.py iso/TempleOS.ISO iso-extraida
-python3 fonte/gerar-fonte.py      # needs python-fonttools
+python3 extraction/redsea.py iso/TempleOS.ISO iso-extracted
+python3 font/make-font.py         # needs python-fonttools
 ```
 
-`extracao/sprite.py` renders the sprites of any DolDoc file:
-`python3 extracao/sprite.py iso-extraida/Kernel/FontStd.HC out/ file.DD...`
+`extraction/sprite.py` renders the sprites of any DolDoc file:
+`python3 extraction/sprite.py iso-extracted/Kernel/FontStd.HC out/ file.DD...`
 
 ## Things that cost me time
 
@@ -559,7 +566,7 @@ Ctrl+M asks the window manager (`_NET_ACTIVE_WINDOW`) instead of trusting
 The Super key had a version of the same problem. Tapping it opens the window
 menu, but while it's held down every key comes to the shortcut process, so
 xfwm4 never sees Super+1. That's why the workspace shortcuts are in
-`atalhos.py` and not in xfwm4, and why the menu only opens if Super is
+`shortcuts.py` and not in xfwm4, and why the menu only opens if Super is
 released with nothing pressed in between.
 
 The cursor kept changing depending on the window. Kitty and xfwm4 read
@@ -576,7 +583,7 @@ falling back to the arrow. So the generator now covers every name Qt uses
 (the old hash names too) plus every name found in the cursor themes you have
 installed. `blank` and `none` are left out on purpose, since those are meant
 to be invisible. If you install a new cursor theme later, run
-`python3 cursor/gerar-cursor.py ~/.local/share/icons` again.
+`python3 cursor/make-cursor.py ~/.local/share/icons` again.
 
 Steam would start and then the screen looked frozen as soon as its window
 came up. It wasn't frozen. Without a compositor, Steam's web view on NVIDIA
@@ -601,10 +608,10 @@ layout too.
 Theming only Thunar was harder than theming Thunar. With `GTK_THEME` it
 works, but every program Thunar opens inherits the variable, so your image
 viewer and text editor come up in TempleOS colors too. What I ended up with is
-`thunar/tema-app.c`, a tiny GTK module loaded through `GTK_MODULES`. It sets
+`thunar/theme-app.c`, a tiny GTK module loaded through `GTK_MODULES`. It sets
 the theme and icon theme as settings inside the Thunar process, then removes
 itself and its variables from the environment before Thunar launches
-anything. The session starts `thunar --daemon` through `sessao/thunar.sh`, so
+anything. The session starts `thunar --daemon` through `session/thunar.sh`, so
 every Thunar window, including the ones other apps ask for over D-Bus, comes
 from that one process.
 
@@ -613,7 +620,7 @@ for a file type and stop at the first one my theme has, so a generic
 `text-x-generic` would cover every text file. Thunar doesn't do that: it takes
 the first name that exists in any installed theme. Some app had put a
 colorful `text-plain` in hicolor, and `.txt` files came out with it. Now
-`thunar/gerar-icones.py` reads the shared-mime-info database and gives every
+`thunar/make-icons.py` reads the shared-mime-info database and gives every
 type and alias its own name in the theme, pointing at the blue generic of its
 group.
 
@@ -623,7 +630,7 @@ are written with a non-breaking space (U+00A0), which is 0xFF in CP437, and
 space glyph.
 
 On X11, a locker that crashes hands your session back unlocked, so it's C and not the
-GTK the rest of the session uses, and the shortcut runs `trava || dm-tool lock`:
+GTK the rest of the session uses, and the shortcut runs `lock || dm-tool lock`:
 only the right password exits with 0, and anything else lands on the login
 screen. I tested that with `kill -9` while locked. It uses the `vlock` PAM
 service because `login` and `system-auth` go through `pam_faillock`, and three
@@ -632,16 +639,16 @@ minutes. If the service file doesn't exist it refuses to lock at all, since PAM
 would fall through to the `other` policy and reject even the right password.
 
 The session runs on its own D-Bus (the `dbus-run-session` at the top of
-`sessao.sh`, so xfconf reads the session's settings and not XFCE's), and every
+`session.sh`, so xfconf reads the session's settings and not XFCE's), and every
 app opened from it talks to that bus. Anything that didn't start from the
 session doesn't: systemd user services and timers, cron jobs, a script over
 ssh. Those reach the user bus at `$XDG_RUNTIME_DIR/bus`, where nobody answered
 for notifications, so they either got lost or woke up xfce4-notifyd in plain
-GTK. `avisos.py` holds the name on both buses now, and the replies (which
+GTK. `notifications.py` holds the name on both buses now, and the replies (which
 button was clicked, when it closed) go back on the bus the notification came
 from. Try it with
 `DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus notify-send hi`.
-`TEMPLEOS_BARRAMENTO_USUARIO=0` turns it off; the test session in Xephyr does
+`TEMPLEOS_USER_BUS=0` turns it off; the test session in Xephyr does
 that, or it would take the name from the real one.
 
 The same split broke `systemd-run --user --wait` from a session terminal, with
@@ -650,7 +657,7 @@ The same split broke `systemd-run --user --wait` from a session terminal, with
 but `--wait`, `--pty`, `--pipe` and `--shell` look for systemd on the session
 bus, and so does `flatpak run` when it puts each app in its own scope. The
 session bus has no systemd, only a `.service` file whose command is
-`/bin/false`, which is what the error is about. `sessao/ponte-systemd.py` takes
+`/bin/false`, which is what the error is about. `session/systemd-bridge.py` takes
 the `org.freedesktop.systemd1` name on the session bus and passes every call
 through to the real one, file descriptors included, and every signal back. One
 detail took a second look: `--wait` asks for `AddRef`, which keeps the finished
@@ -666,13 +673,13 @@ CP437 has no `ã`, no `õ` and almost no accented capitals, and Terry was clear
 he didn't want more ("We do not want UTF, just 8-bit characters", in
 `Doc/Demands.DD`). In Portuguese that shows up everywhere: a window titled
 "Configuração" had the `ã` drawn by some other font, smaller, in the middle of
-the word. So `fonte/gerar-fonte.py` builds the missing ones out of Terry's own
+the word. So `font/make-font.py` builds the missing ones out of Terry's own
 letters. A capital is squeezed from 7 rows to 5 by dropping rows that repeat
 their neighbor, which keeps the bars of the A and the E, and the accent goes
 in the two rows on top. Acute and grave take one row with a blank one under
 it, like the `É` and `Ñ` already in the font; the tilde and the circumflex
 need both rows. Curly quotes and the shorter dashes map to the straight ones,
-since 8x8 has no room for a curve. These live in `dados/fonte8x8-extra.json`,
+since 8x8 has no room for a curve. These live in `data/font8x8-extra.json`,
 and the notifications use them too.
 
 If you update the font over an older install, `fc-cache` needs `-f`.
@@ -682,7 +689,7 @@ decides nothing changed and keeps serving the old font.
 The zoom can't just read the screen and blow it up. Its own window covers the
 screen, so a capture of the screen would include the zoom itself, a mirror
 inside a mirror. With a compositor running, every top level window already
-has a pixmap of its own (the Composite extension), so `sessao/lupa.py` reads
+has a pixmap of its own (the Composite extension), so `session/zoom.py` reads
 those instead, bottom to top, and lets the X server scale them with the Render
 extension and the "nearest" filter. Nothing comes back to Python, which is why
 it runs at 60 fps on a few percent of one core. Without a compositor it asks
@@ -708,7 +715,7 @@ Ctrl+Alt+Shift+G had the same problem and uses the same fix.
 
 TempleOS snaps the mouse by keeping two positions, the real one
 (`ms.presnap`) and the rounded one everybody sees (`ms.pos`). X has only one
-pointer, so `sessao/grade.py` keeps the real position itself and moves the
+pointer, so `session/grid.py` keeps the real position itself and moves the
 pointer to the grid point with `XWarpPointer`. It wakes up on XInput2 raw
 motion events, adds what the pointer moved since the last warp to the real
 position, and warps relative to where the pointer is now, so a movement that
@@ -727,7 +734,7 @@ inside quotes. That scanner went through all 642 text files in the ISO without
 a failure, at 80 and 40 columns, with the trees open and closed.
 
 The idle lock doesn't keep a clock of its own. The X server already counts
-idle time for its built-in screen saver, so `protetor.py` sets that timeout
+idle time for its built-in screen saver, so `screensaver.py` sets that timeout
 and registers itself as an external screen saver with a 1x1 input-only window
 (`XScreenSaverSetAttributes`). When time runs out, X maps that invisible window
 instead of blanking the screen and sends a `ScreenSaverNotify`, and the
@@ -739,13 +746,13 @@ made it leaves the bus, so a browser that crashes during a video doesn't keep
 the screen awake forever. On exit it puts back whatever `xset` had before.
 
 The songs are HolyC programs and there's no HolyC compiler here, so
-`sessao/psalmody.py` reads only what songs actually use: `Play()`, strings
+`session/psalmody.py` reads only what songs actually use: `Play()`, strings
 printed on their own, `music.tempo`, `music.stacatto_factor`,
 `MusicSettingsRst`, `Fs->text_attr` and the loop. The octave and the note
 length live in the global `music` in the original and carry over from one
 `Play()` to the next (the second line of `OhGreat` starts with `5G` and no
 length, so that G is a half note held over from the `hE` that ends the line
-before), so `sessao/musica.py` keeps one state for the whole song. The words that look empty in the song files aren't:
+before), so `session/music.py` keeps one state for the whole song. The words that look empty in the song files aren't:
 Psalmody writes 0x1F, `CH_SHIFT_SPACE`, for a note with no word, and TempleOS
 prints it as a space. That's why the second line of a verse starts a few
 columns in, here and in the original. The words are timed against the sound:
@@ -753,15 +760,15 @@ a thread writes the square wave to `pacat` at most 120 ms ahead of the clock,
 and each word shows up when its note starts, plus the 50 ms of buffer pacat is
 asked to keep.
 
-Log Out used to send SIGTERM to `getppid()`, because `sessao.sh` ends with an
-`exec` into xfwm4. Restart `atalhos.py` with the session running and the parent
-is something else entirely. Now `sessao.sh` exports its own PID before the
+Log Out used to send SIGTERM to `getppid()`, because `session.sh` ends with an
+`exec` into xfwm4. Restart `shortcuts.py` with the session running and the parent
+is something else entirely. Now `session.sh` exports its own PID before the
 `exec`.
 
 ## Limitations
 
 The terminal keeps its font size whatever the scale, so on 1440p or 4K pick a
-bigger one with `Fonte terminal 24`. The help reader and the JukeBox keep the
+bigger one with `Font terminal 24`. The help reader and the JukeBox keep the
 scale they were opened in until they're opened again. The xfwm4 window menu and
 Alt+Tab list take the scale from login time: a resolution change that changes
 the scale redraws the frames and titles at once, but those two only after
@@ -822,5 +829,5 @@ rm -r ~/.local/share/themes/TempleOS ~/.local/share/icons/TempleOS \
 ## Credits
 
 TempleOS was written by Terry A. Davis (1969-2018) and released into the
-public domain. Everything in `dados/` and the font come from it. My code is
+public domain. Everything in `data/` and the font come from it. My code is
 under the MIT license.
