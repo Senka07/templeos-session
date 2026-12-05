@@ -414,6 +414,34 @@ reader and open terminals change within a couple of seconds, without logging
 out. A `tema.json` edited by hand and not applied takes effect at the next
 login.
 
+`tema.json` can also put a picture behind the task monitor. The original's
+wallpaper is plain blue, but the picture is drawn its way: converted at the
+TempleOS resolution (the screen divided by the scale, 640x512 on 1280x1024),
+enlarged without smoothing, in the palette's colors. Each picture has its own
+filter:
+
+| filter | what it does |
+|---|---|
+| `traco` | line drawing: lines in BLUE, dark areas in LTBLUE, the rest WHITE. On a drawing those are its own lines; on a photo the edges become lines (XDoG). |
+| `cores` | the 16 palette colors with Floyd-Steinberg dithering, the way a VGA card would show a photo |
+| `livre` | the picture as it is, at screen size |
+
+```sh
+Fundo ~/Pictures/lain.png traco --posicao direita   # in the session terminal
+Fundo nenhum                                          # back to plain blue
+python3 sessao/papel.py previa img.png cores out.png  # just convert, to look at it
+```
+
+In `tema.json` it's
+`"fundo": {"imagem": "...", "filtro": "traco", "ajuste": "caber", "posicao": "direita"}`.
+`ajuste` is `caber` (whole picture, blue around it) or `cobrir` (fills the
+screen, the rest is cut), `posicao` is `centro`, `esquerda` or `direita`, and
+`tinta`, `papel` and `sombra` change the three colors of `traco` (`"sombra":
+null` leaves it out). Transparent parts of a PNG show the blue. The wallpaper
+picks up changes to `tema.json` within two seconds, and the converted picture
+is cached in `~/.cache/templeos/` until the picture, the options, the palette
+or the screen size change.
+
 The Thunar font size is the `font:` line near the top of the CSS in
 `thunar/gerar-tema.py`. It's 8px, one font pixel per screen pixel; 16px also
 stays sharp, anything in between gets uneven strokes. After changing it run
@@ -428,7 +456,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`escala.py` the scale, `paleta.py` the colors, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`escala.py` the scale, `paleta.py` the colors, `papel.py` the wallpaper picture, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 

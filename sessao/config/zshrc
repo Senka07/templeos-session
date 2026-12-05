@@ -34,3 +34,7 @@ Paleta() {
   if (( $# )); then python3 '@RAIZ@/sessao/paleta.py' usa "$1"
   else python3 '@RAIZ@/sessao/paleta.py'; fi
 }
+
+# Fundo ~/img.png [traco|cores|livre]: papel de parede (sessao/papel.py);
+# Fundo nenhum volta ao azul, Fundo sozinho mostra o atual
+Fundo() { python3 '@RAIZ@/sessao/papel.py' "$@" }

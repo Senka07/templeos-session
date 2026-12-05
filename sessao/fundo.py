@@ -7,6 +7,7 @@ Duas janelas:
          redesenhada a ~30 quadros por segundo como o WinMgr do original.
   fundo  janela tipo DESKTOP azul com o monitor de tarefas por CPU no rodape e
          o botao "Term" piscando no canto inferior direito (clique abre um terminal).
+         Com "fundo" no tema.json, uma imagem entre o azul e o texto (papel.py).
 
 Correspondencias com o original (as colunas e os formatos sao os mesmos):
   Data_Heap / Code_Heap   RAM usada/total, swap usada/total (bytes, hex)
@@ -23,7 +24,7 @@ TEMPLEOS_ESCONDE com nomes de processo (curingas valem) que saem do monitor de
 tarefas junto com tudo o que eles abriram. Essa e relida do sessao.conf quando
 o arquivo muda, sem precisar sair da sessao.
 """
-import ctypes, fnmatch, glob, os, subprocess, sys, time, warnings
+import ctypes, fnmatch, glob, json, os, subprocess, sys, time, warnings
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -32,7 +33,7 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, bandeja, escala, paleta
+import x11, bandeja, escala, paleta, papel, threading
 from texto import C, RAIZ, PALETA, BLUE, BROWN, WHITE, YELLOW, rgb, escreve, para_glifos
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
@@ -439,6 +440,76 @@ def botao_term():
 
 PINTADO = '_TEMPLEOS_FUNDO_PINTADO'
 
+class Papel:
+    """A imagem do papel de parede (papel.py), convertida para esta tela e paleta.
+
+    Segue o tema.json: escolher outra imagem ou filtro troca o fundo em ate 2 s.
+    A primeira conversao e na hora (a tela de boot espera o fundo pintado, entao
+    nao pisca azul antes); as outras numa thread, para o fundo nao parar.
+    """
+    def __init__(self, ao_mudar):
+        self.ao_mudar = ao_mudar
+        self.superficie = None
+        self.tamanho = None
+        self.visto = None      # mtime do tema.json da ultima leitura
+        self.pedido = None     # o que esta na tela ou sendo convertido
+        self.erro = None
+        GLib.timeout_add_seconds(2, lambda: (self.confere(), True)[1])
+
+    def confere(self, tamanho=None, ja=False):
+        if tamanho:
+            self.tamanho = tamanho
+        try:
+            m = os.stat(paleta.arq_tema()).st_mtime_ns
+        except OSError:
+            m = 0
+        if m == self.visto and not tamanho:
+            return
+        self.visto = m
+        try:
+            o = papel.opcoes()
+            pedido = (json.dumps(o, sort_keys=True), self.tamanho) if o else None
+        except (ValueError, json.JSONDecodeError) as e:
+            self._avisa(e)
+            return
+        if pedido == self.pedido:
+            return
+        self.pedido = pedido
+        if o is None:
+            self.superficie = None
+            self.ao_mudar()
+            return
+        if ja:
+            self._converte(o, pedido)
+        else:
+            threading.Thread(target=self._converte, args=(o, pedido), daemon=True).start()
+
+    def _converte(self, o, pedido):
+        try:
+            caminho = papel.pronto(o, list(PALETA), *self.tamanho, escala.E)
+        except Exception as e:   # imagem sumiu, formato estranho: fica o azul
+            GLib.idle_add(self._avisa, e)
+            return
+        if threading.current_thread() is threading.main_thread():
+            self._carrega(caminho, pedido)
+        else:
+            GLib.idle_add(self._carrega, caminho, pedido)
+
+    def _carrega(self, caminho, pedido):
+        if pedido == self.pedido:   # senao, outro pedido chegou no meio
+            self.superficie = cairo.ImageSurface.create_from_png(caminho)
+            self.erro = None
+            self.ao_mudar()
+        return False
+
+    def _avisa(self, e):
+        if str(e) != self.erro:
+            print('papel de parede:', e, file=sys.stderr)
+            self.erro = str(e)
+        self.superficie = None
+        self.ao_mudar()
+        return False
+
 class Fundo(Gtk.Window):
     def __init__(self, estado, largura, altura):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -451,6 +522,8 @@ class Fundo(Gtk.Window):
         self.term = botao_term()
         self.piscando = False
         self.pintado = False
+        self.papel = Papel(self.queue_draw)
+        self.papel.confere((largura, altura), ja=True)
         self.ajusta(largura, altura)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('button-press-event', self.clique)
@@ -463,6 +536,7 @@ class Fundo(Gtk.Window):
         self.altura = altura
         tw, th = self.term.get_width(), self.term.get_height()
         self.botao = (largura - tw, altura - th, tw, th)
+        self.papel.confere((largura, altura))
         self.set_default_size(largura, altura)
         self.resize(largura, altura)
         self.move(0, 0)
@@ -486,6 +560,9 @@ class Fundo(Gtk.Window):
 
     def desenha(self, _w, cr):
         cr.set_source_rgb(*rgb(BLUE)); cr.paint()
+        if self.papel.superficie:
+            cr.set_source_surface(self.papel.superficie, 0, 0)
+            cr.paint()
         lin = self.altura // C - 1
         for cor, s in self.estado.linhas:
             if lin < 1:
