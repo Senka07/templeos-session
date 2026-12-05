@@ -1,172 +1,173 @@
 #!/usr/bin/env python3
-"""Ponte do org.freedesktop.systemd1 para o D-Bus proprio da sessao.
+"""A bridge from org.freedesktop.systemd1 to the session's own D-Bus.
 
-A sessao roda em `dbus-run-session` (ver sessao.sh) para o xfconfd ler as
-configuracoes dela. O systemd --user, porem, so esta no barramento do usuario
-($XDG_RUNTIME_DIR/bus). Quem procura por ele no barramento da sessao recebe
-"Process org.freedesktop.systemd1 exited with status 1": o dbus-daemon acha o
-.service do nome, que e um /bin/false de mentira, e tenta ativar. Acontece com
-`systemd-run --user --wait` (e --pty, --pipe, --shell), `flatpak run` criando o
-scope de cada app, e qualquer programa que fale com o systemd pelo D-Bus.
+The session runs in `dbus-run-session` (see session.sh) so that xfconfd reads
+its settings. systemd --user, however, is only on the user's bus
+($XDG_RUNTIME_DIR/bus). Whoever looks for it on the session's bus gets
+"Process org.freedesktop.systemd1 exited with status 1": dbus-daemon finds
+the name's .service, which is a fake /bin/false, and tries to activate it.
+It happens with `systemd-run --user --wait` (and --pty, --pipe, --shell),
+`flatpak run` creating each app's scope, and any program that talks to
+systemd over D-Bus.
 
-Esta ponte e dona do nome no barramento da sessao e repassa:
-  chamadas  a mensagem inteira (corpo, descritores de arquivo, flags) vai para o
-            systemd de verdade, e a resposta volta para quem chamou;
-  sinais    tudo o que o systemd emite (JobRemoved, PropertiesChanged...) e
-            emitido de novo aqui, que e o que o systemd-run --wait espera ouvir.
+This bridge owns the name on the session's bus and passes along:
+  calls    the whole message (body, file descriptors, flags) goes to the
+           real systemd, and the reply comes back to the caller;
+  signals  everything systemd emits (JobRemoved, PropertiesChanged...) is
+           emitted again here, which is what systemd-run --wait waits to hear.
 
-Uma conta a mais: com AddRef=true no StartTransientUnit (o systemd-run --wait
-usa) a unidade fica presa a quem pediu, para ninguem perder o resultado dela.
-Quem pediu, para o systemd, e a ponte, que vive a sessao toda. Por isso, quando
-o cliente de verdade sai do barramento da sessao, a ponte chama UnrefUnit.
+One more account: with AddRef=true in StartTransientUnit (systemd-run --wait
+uses it) the unit stays tied to whoever asked, so no one loses its result.
+Whoever asked, for systemd, is the bridge, which lives the whole session. So
+when the real client leaves the session's bus, the bridge calls UnrefUnit.
 
-TEMPLEOS_BARRAMENTO_USUARIO troca o endereco do barramento do usuario.
+TEMPLEOS_USER_BUS changes the user bus's address.
 """
 import os, sys
 from gi.repository import Gio, GLib
 
-NOME = 'org.freedesktop.systemd1'
-GERENTE = '/org/freedesktop/systemd1'
-INT_GERENTE = 'org.freedesktop.systemd1.Manager'
+NAME = 'org.freedesktop.systemd1'
+MANAGER = '/org/freedesktop/systemd1'
+MANAGER_IFACE = 'org.freedesktop.systemd1.Manager'
 
-def endereco_usuario():
-    end = os.environ.get('TEMPLEOS_BARRAMENTO_USUARIO')
-    if end is None:
+def user_address():
+    addr = os.environ.get('TEMPLEOS_USER_BUS')
+    if addr is None:
         run = os.environ.get('XDG_RUNTIME_DIR', '/run/user/%d' % os.getuid())
-        end = 'unix:path=' + os.path.join(run, 'bus')
-    return end if end not in ('', '0') else None
+        addr = 'unix:path=' + os.path.join(run, 'bus')
+    return addr if addr not in ('', '0') else None
 
-def pede_addref(msg):
-    """Nome da unidade, se a mensagem e um StartTransientUnit com AddRef=true."""
-    if msg.get_interface() != INT_GERENTE or msg.get_member() != 'StartTransientUnit':
+def asks_addref(msg):
+    """The unit's name, if the message is a StartTransientUnit with AddRef=true."""
+    if msg.get_interface() != MANAGER_IFACE or msg.get_member() != 'StartTransientUnit':
         return None
-    corpo = msg.get_body()
-    if corpo is None or corpo.get_type_string() != '(ssa(sv)a(sa(sv)))':
+    body = msg.get_body()
+    if body is None or body.get_type_string() != '(ssa(sv)a(sa(sv)))':
         return None
-    props = corpo.get_child_value(2)
+    props = body.get_child_value(2)
     for i in range(props.n_children()):
-        nome, valor = props.get_child_value(i).unpack()
-        if nome == 'AddRef' and valor is True:
-            return corpo.get_child_value(0).get_string()
+        name, value = props.get_child_value(i).unpack()
+        if name == 'AddRef' and value is True:
+            return body.get_child_value(0).get_string()
     return None
 
-class Ponte:
-    def __init__(self, sessao, usuario):
-        self.sessao, self.usuario = sessao, usuario
-        self.refs = {}   # nome unico do cliente na sessao -> unidades com AddRef
-        usuario.signal_subscribe(NOME, None, None, None, None, Gio.DBusSignalFlags.NONE,
-                                 self.sinal)
-        sessao.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
-                                'NameOwnerChanged', '/org/freedesktop/DBus', None,
-                                Gio.DBusSignalFlags.NONE, self.dono_mudou)
-        # O filtro roda na thread do GDBus, antes de qualquer tratamento: as
-        # chamadas para a ponte nao chegam a virar "UnknownMethod".
-        sessao.add_filter(self.filtro)
-        usuario.connect('closed', self.caiu)
-        sessao.connect('closed', self.caiu)
+class Bridge:
+    def __init__(self, session, user):
+        self.session, self.user = session, user
+        self.refs = {}   # client's unique name on the session -> units with AddRef
+        user.signal_subscribe(NAME, None, None, None, None, Gio.DBusSignalFlags.NONE,
+                              self.signal)
+        session.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
+                                 'NameOwnerChanged', '/org/freedesktop/DBus', None,
+                                 Gio.DBusSignalFlags.NONE, self.owner_changed)
+        # The filter runs in GDBus's thread, before any handling: calls to the
+        # bridge never get to become "UnknownMethod".
+        session.add_filter(self.filter)
+        user.connect('closed', self.closed)
+        session.connect('closed', self.closed)
 
-    def caiu(self, *_):
-        print('ponte-systemd: barramento fechou, saindo', file=sys.stderr)
+    def closed(self, *_):
+        print('systemd-bridge: a bus closed, leaving', file=sys.stderr)
         os._exit(0)
 
-    def filtro(self, _con, msg, entrando):
-        if entrando and msg.get_message_type() == Gio.DBusMessageType.METHOD_CALL:
-            GLib.idle_add(self.repassa, msg)
+    def filter(self, _con, msg, incoming):
+        if incoming and msg.get_message_type() == Gio.DBusMessageType.METHOD_CALL:
+            GLib.idle_add(self.forward, msg)
             return None
         return msg
 
-    def repassa(self, msg):
-        ida = Gio.DBusMessage.new_method_call(NOME, msg.get_path(), msg.get_interface(),
+    def forward(self, msg):
+        out = Gio.DBusMessage.new_method_call(NAME, msg.get_path(), msg.get_interface(),
                                               msg.get_member())
-        ida.set_flags(msg.get_flags())
-        corpo = msg.get_body()
-        if corpo is not None:
-            ida.set_body(corpo)
+        out.set_flags(msg.get_flags())
+        body = msg.get_body()
+        if body is not None:
+            out.set_body(body)
         fds = msg.get_unix_fd_list()
         if fds is not None:
-            ida.set_unix_fd_list(fds)
-        unidade = pede_addref(msg)
+            out.set_unix_fd_list(fds)
+        unit = asks_addref(msg)
         try:
-            # sem limite de tempo: o systemd-run --wait so recebe a resposta no fim
-            self.usuario.send_message_with_reply(
-                ida, Gio.DBusSendMessageFlags.NONE, GLib.MAXINT32, None,
-                self.respondeu, (msg, unidade))
+            # no time limit: systemd-run --wait only gets the reply at the end
+            self.user.send_message_with_reply(
+                out, Gio.DBusSendMessageFlags.NONE, GLib.MAXINT32, None,
+                self.replied, (msg, unit))
         except GLib.Error as e:
-            self.erro(msg, 'org.freedesktop.DBus.Error.Failed', e.message)
+            self.error(msg, 'org.freedesktop.DBus.Error.Failed', e.message)
         return False
 
-    def respondeu(self, con, res, dados):
-        msg, unidade = dados
+    def replied(self, con, res, data):
+        msg, unit = data
         try:
-            volta = con.send_message_with_reply_finish(res)
+            back = con.send_message_with_reply_finish(res)
         except GLib.Error as e:
-            self.erro(msg, 'org.freedesktop.DBus.Error.NoReply', e.message)
+            self.error(msg, 'org.freedesktop.DBus.Error.NoReply', e.message)
             return
         if msg.get_flags() & Gio.DBusMessageFlags.NO_REPLY_EXPECTED:
             return
-        if volta.get_message_type() == Gio.DBusMessageType.ERROR:
-            corpo = volta.get_body()
-            texto = corpo.get_child_value(0).get_string() if (
-                corpo is not None and corpo.get_type_string().startswith('(s')) else ''
-            self.erro(msg, volta.get_error_name(), texto)
+        if back.get_message_type() == Gio.DBusMessageType.ERROR:
+            body = back.get_body()
+            text = body.get_child_value(0).get_string() if (
+                body is not None and body.get_type_string().startswith('(s')) else ''
+            self.error(msg, back.get_error_name(), text)
             return
         r = Gio.DBusMessage.new_method_reply(msg)
-        corpo = volta.get_body()
-        if corpo is not None:
-            r.set_body(corpo)
-        if volta.get_unix_fd_list() is not None:
-            r.set_unix_fd_list(volta.get_unix_fd_list())
-        if unidade:
-            self.refs.setdefault(msg.get_sender(), set()).add(unidade)
-        self.envia(r)
+        body = back.get_body()
+        if body is not None:
+            r.set_body(body)
+        if back.get_unix_fd_list() is not None:
+            r.set_unix_fd_list(back.get_unix_fd_list())
+        if unit:
+            self.refs.setdefault(msg.get_sender(), set()).add(unit)
+        self.send(r)
 
-    def erro(self, msg, nome, texto):
+    def error(self, msg, name, text):
         if not msg.get_flags() & Gio.DBusMessageFlags.NO_REPLY_EXPECTED:
-            self.envia(Gio.DBusMessage.new_method_error_literal(msg, nome, texto))
+            self.send(Gio.DBusMessage.new_method_error_literal(msg, name, text))
 
-    def envia(self, r):
+    def send(self, r):
         try:
-            self.sessao.send_message(r, Gio.DBusSendMessageFlags.NONE)
+            self.session.send_message(r, Gio.DBusSendMessageFlags.NONE)
         except GLib.Error as e:
-            print('ponte-systemd:', e.message, file=sys.stderr)
+            print('systemd-bridge:', e.message, file=sys.stderr)
 
-    def sinal(self, _con, _rem, caminho, interface, membro, params):
+    def signal(self, _con, _sender, path, interface, member, params):
         try:
-            self.sessao.emit_signal(None, caminho, interface, membro, params)
+            self.session.emit_signal(None, path, interface, member, params)
         except GLib.Error as e:
-            print('ponte-systemd:', e.message, file=sys.stderr)
+            print('systemd-bridge:', e.message, file=sys.stderr)
 
-    def dono_mudou(self, _con, _rem, _cam, _int, _sinal, params):
-        nome, _velho, novo = params.unpack()
-        if novo or nome not in self.refs:
+    def owner_changed(self, _con, _sender, _path, _iface, _signal, params):
+        name, _old, new = params.unpack()
+        if new or name not in self.refs:
             return
-        for unidade in self.refs.pop(nome):
-            self.usuario.call(NOME, GERENTE, INT_GERENTE, 'UnrefUnit',
-                              GLib.Variant('(s)', (unidade,)), None,
-                              Gio.DBusCallFlags.NONE, -1, None, None)
+        for unit in self.refs.pop(name):
+            self.user.call(NAME, MANAGER, MANAGER_IFACE, 'UnrefUnit',
+                           GLib.Variant('(s)', (unit,)), None,
+                           Gio.DBusCallFlags.NONE, -1, None, None)
 
 def main():
-    end = endereco_usuario()
-    if not end:
+    addr = user_address()
+    if not addr:
         return
-    sessao = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-    if sessao.get_unique_name() is None:
+    session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    if session.get_unique_name() is None:
         return
-    # Mesmo barramento (a sessao sem dbus-run-session): o systemd ja esta la.
-    if os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').split(',')[0] == end.split(',')[0]:
+    # The same bus (the session without dbus-run-session): systemd is already there.
+    if os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').split(',')[0] == addr.split(',')[0]:
         return
     try:
-        usuario = Gio.DBusConnection.new_for_address_sync(
-            end, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+        user = Gio.DBusConnection.new_for_address_sync(
+            addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
             | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
     except GLib.Error as e:
-        print('ponte-systemd: barramento do usuario:', e.message, file=sys.stderr)
+        print('systemd-bridge: user bus:', e.message, file=sys.stderr)
         return
-    Ponte(sessao, usuario)
-    laco = GLib.MainLoop()
-    Gio.bus_own_name_on_connection(sessao, NOME, Gio.BusNameOwnerFlags.NONE, None,
-                                   lambda *_: laco.quit())
-    laco.run()
+    Bridge(session, user)
+    loop = GLib.MainLoop()
+    Gio.bus_own_name_on_connection(session, NAME, Gio.BusNameOwnerFlags.NONE, None,
+                                   lambda *_: loop.quit())
+    loop.run()
 
 if __name__ == '__main__':
     main()

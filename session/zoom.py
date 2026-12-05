@@ -1,40 +1,42 @@
 #!/usr/bin/env python3
-"""Zoom da tela inteira, o Ctrl+Alt+Z do original (Adam/Gr/GrEnd.HC).
+"""Whole-screen zoom, the original's Ctrl+Alt+Z (Adam/Gr/GrEnd.HC).
 
-Como no TempleOS:
-- o fator dobra a cada Ctrl+Alt+Z e cai pela metade com Ctrl+Alt+Shift+Z, de 1
-  a 8 (GR_SCRN_ZOOM_MAX em Adam/Gr/GrGlbls.HC); em 1 o zoom acaba;
-- a vista centraliza no mouse e so pula quando ele chega a 8 pixels da borda
-  da tela ampliada (o teste de WinMsUpdate em Adam/Win.HC), e o canto esquerdo
-  da vista anda de 8 em 8 pixels (GrFixZoomScale em Adam/Gr/GrScrn.HC);
-- o mouse continua mexendo na tela de verdade: so a imagem e ampliada.
+As in TempleOS:
+- the factor doubles at each Ctrl+Alt+Z and halves with Ctrl+Alt+Shift+Z,
+  from 1 to 8 (GR_SCRN_ZOOM_MAX in Adam/Gr/GrGlbls.HC); at 1 the zoom ends;
+- the view centers on the mouse and only jumps when it gets within 8 pixels
+  of the zoomed screen's edge (WinMsUpdate's test in Adam/Win.HC), and the
+  view's left corner moves in steps of 8 pixels (GrFixZoomScale in
+  Adam/Gr/GrScrn.HC);
+- the mouse keeps working on the real screen: only the image is zoomed.
 
-No X11 isso vira uma janela por cima de tudo que nao pega mouse nem teclado
-(a regiao de entrada dela e vazia, entao o clique cai na janela de baixo). A
-imagem vem das janelas, nao da tela: com um compositor cada janela de topo tem
-uma pixmap so dela (extensao Composite), e o servidor amplia e empilha essas
-pixmaps na nossa janela (extensao Render, filtro "nearest", pixel duro). Ler a
-tela daria um espelho infinito, porque a tela ja inclui a nossa janela.
+In X11 this becomes a window above everything that takes neither mouse nor
+keyboard (its input region is empty, so a click falls to the window below).
+The image comes from the windows, not from the screen: with a compositor each
+top-level window has a pixmap of its own (the Composite extension), and the
+server zooms and stacks those pixmaps in our window (the Render extension,
+"nearest" filter, hard pixels). Reading the screen would make an endless
+mirror, because the screen already includes our window.
 
-O cursor de verdade fica escondido enquanto o zoom esta ligado (XFixes) e o
-desenhado e o mesmo, ampliado, como no original, em que o cursor e pintado na
-tela antes do zoom.
+The real cursor stays hidden while the zoom is on (XFixes) and the drawn one
+is the same, zoomed, as in the original, where the cursor is painted on the
+screen before the zoom.
 
-Comandos pela entrada padrao, uma linha cada: "+" dobra, "-" divide. O
-atalhos.py e quem escreve; se ele morrer, a entrada fecha e o zoom acaba junto.
-Uso direto, para testar: python3 lupa.py [fator inicial]
+Commands through standard input, one per line: "+" doubles, "-" halves.
+shortcuts.py is the one writing; if it dies, the input closes and the zoom
+ends along with it. Direct use, for testing: python3 zoom.py [initial factor]
 """
 import ctypes, os, select, signal, sys, time
 from ctypes import (c_char_p, c_int, c_long, c_short, c_uint, c_ulong, c_ushort,
                     c_void_p, POINTER, Structure, byref)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from x11 import x11, DPY, RAIZ, atomo
+from x11 import x11, DPY, ROOT, atom
 
 ZOOM_MAX = 8
-QUADROS = 60          # por segundo; o original desenha a 30, mas aqui o cursor
-                      # tambem e nosso, e a 30 ele parece arrastado
-BORDA = 8             # px da tela ampliada que fazem a vista pular
+FPS = 60              # the original draws at 30, but here the cursor is ours
+                      # too, and at 30 it looks dragged
+EDGE = 8              # px of the zoomed screen that make the view jump
 
 xr = ctypes.CDLL('libXrender.so.1')
 xc = ctypes.CDLL('libXcomposite.so.1')
@@ -76,10 +78,10 @@ class XRenderColor(Structure):
                 ('alpha', c_ushort)]
 
 class XTransform(Structure):
-    _fields_ = [('matrix', (c_int * 3) * 3)]   # XFixed: ponto fixo 16.16
+    _fields_ = [('matrix', (c_int * 3) * 3)]   # XFixed: 16.16 fixed point
 
-def _f(lib, nome, res, args):
-    fn = getattr(lib, nome)
+def _f(lib, name, res, args):
+    fn = getattr(lib, name)
     fn.restype, fn.argtypes = res, args
 
 _f(x11, 'XGetWindowAttributes', c_int, [c_void_p, c_ulong, POINTER(XWindowAttributes)])
@@ -128,111 +130,111 @@ _f(xf, 'XFixesDestroyRegion', None, [c_void_p, c_ulong])
 _f(xf, 'XFixesSetWindowShapeRegion', None, [c_void_p, c_ulong, c_int, c_int, c_int, c_ulong])
 
 OP_SRC, OP_OVER = 1, 3
-VISIVEL, SO_ENTRADA = 2, 2          # map_state IsViewable, class InputOnly
-SHAPE_ENTRADA = 2                   # ShapeInput
-REDIRECT_AUTOMATICO = 0
+VIEWABLE, INPUT_ONLY = 2, 2         # map_state IsViewable, class InputOnly
+SHAPE_INPUT = 2                     # ShapeInput
+REDIRECT_AUTOMATIC = 0
 PICT_ARGB32 = 0                     # PictStandardARGB32
 
-def transforma(pict, z):
-    """A Render pergunta 'que pixel da origem vai neste destino?': origem = destino/z."""
+def transform(pict, z):
+    """Render asks 'which source pixel goes to this destination?': source = destination/z."""
     t = XTransform()
     t.matrix[0][0] = t.matrix[1][1] = 65536 // z
     t.matrix[2][2] = 65536
     xr.XRenderSetPictureTransform(DPY, pict, byref(t))
     xr.XRenderSetPictureFilter(DPY, pict, b'nearest', None, 0)
 
-def tamanho_tela():
+def screen_size():
     a = XWindowAttributes()
-    x11.XGetWindowAttributes(DPY, RAIZ, byref(a))
+    x11.XGetWindowAttributes(DPY, ROOT, byref(a))
     return a.width, a.height
 
-class Lupa:
+class Zoom:
     def __init__(self, z):
         self.z = 1
         self.visual = x11.XDefaultVisual(DPY, 0)
-        self.prof = x11.XDefaultDepth(DPY, 0)
-        self.formato = xr.XRenderFindVisualFormat(DPY, self.visual)
-        self.w, self.h = tamanho_tela()
+        self.depth = x11.XDefaultDepth(DPY, 0)
+        self.format = xr.XRenderFindVisualFormat(DPY, self.visual)
+        self.w, self.h = screen_size()
         at = XSetWindowAttributes()
-        at.background_pixmap = 0        # None: o X nao apaga a janela antes de nos
-        at.override_redirect = 1        # o WM nao a enquadra nem a move
-        self.janela = x11.XCreateWindow(DPY, RAIZ, 0, 0, self.w, self.h, 0, self.prof, 1,
+        at.background_pixmap = 0        # None: X doesn't clear the window before us
+        at.override_redirect = 1        # the WM neither frames nor moves it
+        self.window = x11.XCreateWindow(DPY, ROOT, 0, 0, self.w, self.h, 0, self.depth, 1,
                                         self.visual, 1 | (1 << 9), byref(at))
-        x11.XStoreName(DPY, self.janela, b'TempleOS zoom')
-        vazia = xf.XFixesCreateRegion(DPY, None, 0)
-        xf.XFixesSetWindowShapeRegion(DPY, self.janela, SHAPE_ENTRADA, 0, 0, vazia)
-        xf.XFixesDestroyRegion(DPY, vazia)
-        self.pict_janela = xr.XRenderCreatePicture(DPY, self.janela, self.formato, 0, None)
-        self.fundo = self.pict_fundo = 0
-        self.refaz_fundo()
-        # Sem compositor as janelas nao tem pixmap propria; o redirecionamento
-        # automatico cria uma sem mudar nada na tela (o servidor continua pintando)
-        self.redirecionou = not x11.XGetSelectionOwner(DPY, atomo('_NET_WM_CM_S0'))
-        if self.redirecionou:
-            xc.XCompositeRedirectSubwindows(DPY, RAIZ, REDIRECT_AUTOMATICO)
+        x11.XStoreName(DPY, self.window, b'TempleOS zoom')
+        empty = xf.XFixesCreateRegion(DPY, None, 0)
+        xf.XFixesSetWindowShapeRegion(DPY, self.window, SHAPE_INPUT, 0, 0, empty)
+        xf.XFixesDestroyRegion(DPY, empty)
+        self.window_pict = xr.XRenderCreatePicture(DPY, self.window, self.format, 0, None)
+        self.buffer = self.buffer_pict = 0
+        self.make_buffer()
+        # Without a compositor windows have no pixmap of their own; automatic
+        # redirection makes one without changing the screen (the server keeps painting)
+        self.redirected = not x11.XGetSelectionOwner(DPY, atom('_NET_WM_CM_S0'))
+        if self.redirected:
+            xc.XCompositeRedirectSubwindows(DPY, ROOT, REDIRECT_AUTOMATIC)
         self.cursor_serial = None
         self.cursor = None
         v = XVisualInfo()
         self.visual32 = v.visual if x11.XMatchVisualInfo(DPY, 0, 32, 4, byref(v)) else None
-        xf.XFixesHideCursor(DPY, RAIZ)
-        x11.XMapRaised(DPY, self.janela)
+        xf.XFixesHideCursor(DPY, ROOT)
+        x11.XMapRaised(DPY, self.window)
         self.mouse()
-        self.escala(z)
+        self.scale(z)
 
-    def refaz_fundo(self):
-        # Desenha-se num buffer e so o quadro pronto vai para a janela, sem piscar
-        if self.fundo:
-            xr.XRenderFreePicture(DPY, self.pict_fundo)
-            x11.XFreePixmap(DPY, self.fundo)
-        self.fundo = x11.XCreatePixmap(DPY, RAIZ, self.w, self.h, self.prof)
-        self.pict_fundo = xr.XRenderCreatePicture(DPY, self.fundo, self.formato, 0, None)
+    def make_buffer(self):
+        # Drawing goes to a buffer and only the finished frame goes to the window, without flicker
+        if self.buffer:
+            xr.XRenderFreePicture(DPY, self.buffer_pict)
+            x11.XFreePixmap(DPY, self.buffer)
+        self.buffer = x11.XCreatePixmap(DPY, ROOT, self.w, self.h, self.depth)
+        self.buffer_pict = xr.XRenderCreatePicture(DPY, self.buffer, self.format, 0, None)
 
     def mouse(self):
         r, f = c_ulong(), c_ulong()
         x, y, wx, wy, m = c_int(), c_int(), c_int(), c_int(), c_uint()
-        x11.XQueryPointer(DPY, RAIZ, byref(r), byref(f), byref(x), byref(y),
+        x11.XQueryPointer(DPY, ROOT, byref(r), byref(f), byref(x), byref(y),
                           byref(wx), byref(wy), byref(m))
         self.mx, self.my = x.value, y.value
 
-    def centraliza(self):
+    def center(self):
         # GrScaleZoom + GrFixZoomScale
         z = self.z
         self.sx = max(0, min(self.mx - (self.w >> 1) // z, self.w - self.w // z)) & ~7
         self.sy = max(0, min(self.my - (self.h >> 1) // z, self.h - self.h // z))
 
-    def escala(self, fator):
-        self.z = max(1, min(ZOOM_MAX, int(self.z * fator)))
-        self.centraliza()
+    def scale(self, factor):
+        self.z = max(1, min(ZOOM_MAX, int(self.z * factor)))
+        self.center()
 
-    def segue_mouse(self):
-        # WinMsUpdate: so pula quando o mouse encosta na borda da vista
+    def follow_mouse(self):
+        # WinMsUpdate: only jumps when the mouse touches the view's edge
         dx = (self.mx - self.sx) * self.z
         dy = (self.my - self.sy) * self.z
-        if not (BORDA <= dx < self.w - BORDA) or not (BORDA <= dy < self.h - BORDA):
-            self.centraliza()
+        if not (EDGE <= dx < self.w - EDGE) or not (EDGE <= dy < self.h - EDGE):
+            self.center()
 
-    def janelas(self):
-        r, p, filhos, n = c_ulong(), c_ulong(), POINTER(c_ulong)(), c_uint()
-        if not x11.XQueryTree(DPY, RAIZ, byref(r), byref(p), byref(filhos), byref(n)):
+    def windows(self):
+        r, p, children, n = c_ulong(), c_ulong(), POINTER(c_ulong)(), c_uint()
+        if not x11.XQueryTree(DPY, ROOT, byref(r), byref(p), byref(children), byref(n)):
             return []
-        lista = filhos[:n.value]
-        if filhos:
-            x11.XFree(filhos)
-        return lista  # de baixo para cima
+        found = children[:n.value]
+        if children:
+            x11.XFree(children)
+        return found  # bottom to top
 
-    def desenha_janela(self, j):
+    def draw_window(self, j):
         a = XWindowAttributes()
         if not x11.XGetWindowAttributes(DPY, j, byref(a)):
             return
-        if a.map_state != VISIVEL or a.class_ == SO_ENTRADA:
+        if a.map_state != VIEWABLE or a.class_ == INPUT_ONLY:
             return
         z, b = self.z, a.border_width
         x0, y0 = a.x, a.y
-        larg, alt = a.width + 2 * b, a.height + 2 * b
-        # o retangulo dela na tela ampliada, cortado pela tela
+        width, height = a.width + 2 * b, a.height + 2 * b
+        # its rectangle on the zoomed screen, clipped by the screen
         dx0, dy0 = max(0, (x0 - self.sx) * z), max(0, (y0 - self.sy) * z)
-        dx1 = min(self.w, (x0 + larg - self.sx) * z)
-        dy1 = min(self.h, (y0 + alt - self.sy) * z)
+        dx1 = min(self.w, (x0 + width - self.sx) * z)
+        dy1 = min(self.h, (y0 + height - self.sy) * z)
         if dx1 <= dx0 or dy1 <= dy0:
             return
         pix = xc.XCompositeNameWindowPixmap(DPY, j)
@@ -240,15 +242,15 @@ class Lupa:
             return
         fmt = xr.XRenderFindVisualFormat(DPY, a.visual)
         pict = xr.XRenderCreatePicture(DPY, pix, fmt, 0, None)
-        transforma(pict, z)
-        # origem = (src + i) / z, e queremos (dx0 + i) / z + sx - x0
-        xr.XRenderComposite(DPY, OP_OVER, pict, 0, self.pict_fundo,
+        transform(pict, z)
+        # source = (src + i) / z, and we want (dx0 + i) / z + sx - x0
+        xr.XRenderComposite(DPY, OP_OVER, pict, 0, self.buffer_pict,
                             dx0 + (self.sx - x0) * z, dy0 + (self.sy - y0) * z, 0, 0,
                             dx0, dy0, dx1 - dx0, dy1 - dy0)
         xr.XRenderFreePicture(DPY, pict)
         x11.XFreePixmap(DPY, pix)
 
-    def atualiza_cursor(self):
+    def update_cursor(self):
         img = xf.XFixesGetCursorImage(DPY)
         if not img:
             return
@@ -258,13 +260,13 @@ class Lupa:
                 xr.XRenderFreePicture(DPY, self.cursor[0])
                 x11.XFreePixmap(DPY, self.cursor[1])
             w, h = c.width, c.height
-            # os pixels vem em unsigned long (64 bits aqui), ARGB pre-multiplicado
-            dados = (ctypes.c_uint32 * (w * h))(*(p & 0xffffffff for p in c.pixels[:w * h]))
-            pix = x11.XCreatePixmap(DPY, RAIZ, w, h, 32)
+            # the pixels come as unsigned long (64 bits here), premultiplied ARGB
+            data = (ctypes.c_uint32 * (w * h))(*(p & 0xffffffff for p in c.pixels[:w * h]))
+            pix = x11.XCreatePixmap(DPY, ROOT, w, h, 32)
             gc = x11.XCreateGC(DPY, pix, 0, None)
-            im = x11.XCreateImage(DPY, self.visual32, 32, 2, 0, dados, w, h, 32, 0)
+            im = x11.XCreateImage(DPY, self.visual32, 32, 2, 0, data, w, h, 32, 0)
             x11.XPutImage(DPY, pix, gc, im, 0, 0, 0, 0, w, h)
-            ctypes.cast(im, POINTER(c_void_p))[2] = None  # data: e nosso, nao da Xlib
+            ctypes.cast(im, POINTER(c_void_p))[2] = None  # data: it's ours, not Xlib's
             x11.XFree(im)
             x11.XFreeGC(DPY, gc)
             pict = xr.XRenderCreatePicture(DPY, pix,
@@ -273,78 +275,78 @@ class Lupa:
             self.cursor_serial = c.cursor_serial
         x11.XFree(img)
 
-    def desenha_cursor(self):
+    def draw_cursor(self):
         if not self.cursor:
             return
         pict, _pix, w, h, hx, hy = self.cursor
         z = self.z
-        transforma(pict, z)
+        transform(pict, z)
         x, y = (self.mx - hx - self.sx) * z, (self.my - hy - self.sy) * z
-        xr.XRenderComposite(DPY, OP_OVER, pict, 0, self.pict_fundo, 0, 0, 0, 0,
+        xr.XRenderComposite(DPY, OP_OVER, pict, 0, self.buffer_pict, 0, 0, 0, 0,
                             x, y, w * z, h * z)
 
-    def quadro(self):
-        w, h = tamanho_tela()
-        if (w, h) != (self.w, self.h):  # mudou a resolucao
+    def frame(self):
+        w, h = screen_size()
+        if (w, h) != (self.w, self.h):  # the resolution changed
             self.w, self.h = w, h
-            x11.XMoveResizeWindow(DPY, self.janela, 0, 0, w, h)
-            self.refaz_fundo()
-            self.centraliza()
+            x11.XMoveResizeWindow(DPY, self.window, 0, 0, w, h)
+            self.make_buffer()
+            self.center()
         self.mouse()
-        self.segue_mouse()
-        preto = XRenderColor(0, 0, 0, 0xffff)
-        xr.XRenderFillRectangle(DPY, OP_SRC, self.pict_fundo, byref(preto), 0, 0, w, h)
-        lista = self.janelas()
-        for j in lista:
-            if j != self.janela:
-                self.desenha_janela(j)
-        self.atualiza_cursor()
-        self.desenha_cursor()
-        xr.XRenderComposite(DPY, OP_SRC, self.pict_fundo, 0, self.pict_janela,
+        self.follow_mouse()
+        black = XRenderColor(0, 0, 0, 0xffff)
+        xr.XRenderFillRectangle(DPY, OP_SRC, self.buffer_pict, byref(black), 0, 0, w, h)
+        stack = self.windows()
+        for j in stack:
+            if j != self.window:
+                self.draw_window(j)
+        self.update_cursor()
+        self.draw_cursor()
+        xr.XRenderComposite(DPY, OP_SRC, self.buffer_pict, 0, self.window_pict,
                             0, 0, 0, 0, 0, 0, w, h)
-        # Menus e avisos abertos depois nascem por cima: volta para o topo
-        if lista and lista[-1] != self.janela:
-            x11.XRaiseWindow(DPY, self.janela)
+        # Menus and notices opened later are born on top: back to the top
+        if stack and stack[-1] != self.window:
+            x11.XRaiseWindow(DPY, self.window)
         x11.XFlush(DPY)
 
-    def fecha(self):
-        xf.XFixesShowCursor(DPY, RAIZ)
-        if self.redirecionou:
-            xc.XCompositeUnredirectSubwindows(DPY, RAIZ, REDIRECT_AUTOMATICO)
-        x11.XDestroyWindow(DPY, self.janela)
+    def close(self):
+        xf.XFixesShowCursor(DPY, ROOT)
+        if self.redirected:
+            xc.XCompositeUnredirectSubwindows(DPY, ROOT, REDIRECT_AUTOMATIC)
+        x11.XDestroyWindow(DPY, self.window)
         x11.XSync(DPY, False)
 
 def main():
     z = int(sys.argv[1]) if len(sys.argv) > 1 else 2
-    # kill tambem passa pelo finally. Mesmo sem isso o cursor voltaria: o X
-    # esconde o cursor so enquanto o cliente que pediu esta conectado.
+    # kill also goes through the finally. Even without it the cursor would
+    # come back: X hides the cursor only while the client that asked is connected.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    lupa = Lupa(z)
-    entrada = sys.stdin.fileno()
-    lendo = not os.isatty(entrada)
-    passo = 1 / QUADROS
+    zoom = Zoom(z)
+    stdin = sys.stdin.fileno()
+    reading = not os.isatty(stdin)
+    step = 1 / FPS
     try:
-        while lupa.z > 1:
-            inicio = time.monotonic()
-            lupa.quadro()
-            resta = max(0, passo - (time.monotonic() - inicio))
-            if not lendo:
-                time.sleep(resta)
+        while zoom.z > 1:
+            start = time.monotonic()
+            zoom.frame()
+            left = max(0, step - (time.monotonic() - start))
+            if not reading:
+                time.sleep(left)
                 continue
-            pronto, _, _ = select.select([entrada], [], [], resta)
-            if pronto:
-                dados = os.read(entrada, 64)
-                if not dados:       # o atalhos.py fechou: acabou
+            ready, _, _ = select.select([stdin], [], [], left)
+            if ready:
+                data = os.read(stdin, 64)
+                if not data:        # shortcuts.py closed it: it's over
                     break
-                for ch in dados.decode(errors='ignore'):
+                for ch in data.decode(errors='ignore'):
                     if ch == '+':
-                        lupa.escala(2)
+                        zoom.scale(2)
                     elif ch == '-':
-                        lupa.escala(0.5)
+                        zoom.scale(0.5)
     except KeyboardInterrupt:
         pass
     finally:
-        lupa.fecha()
+        zoom.close()
 
 if __name__ == '__main__':
     main()
