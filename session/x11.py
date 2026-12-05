@@ -1,8 +1,8 @@
-"""O pouco de Xlib que a sessao usa, via ctypes (nao ha python-xlib instalado).
+"""The little Xlib the session uses, through ctypes (python-xlib isn't installed).
 
-Cada processo abre a sua conexao (DPY). O tratador de erro troca o padrao da
-Xlib, que encerra o processo: um XGrabKey recusado (BadAccess, outro cliente ja
-pegou a tecla) ou uma janela que sumiu no meio do caminho nao derrubam nada.
+Each process opens its own connection (DPY). The error handler replaces Xlib's
+default, which ends the process: a refused XGrabKey (BadAccess, another client
+already took the key) or a window that vanished halfway brings nothing down.
 """
 import ctypes
 from ctypes import (c_char, c_char_p, c_int, c_long, c_uint, c_ubyte, c_ulong,
@@ -10,8 +10,8 @@ from ctypes import (c_char, c_char_p, c_int, c_long, c_uint, c_ubyte, c_ulong,
 
 x11 = ctypes.CDLL('libX11.so.6')
 
-def _f(nome, res, args):
-    fn = getattr(x11, nome)
+def _f(name, res, args):
+    fn = getattr(x11, name)
     fn.restype, fn.argtypes = res, args
 
 _f('XOpenDisplay', c_void_p, [c_char_p])
@@ -43,12 +43,12 @@ _f('XSetSelectionOwner', c_int, [c_void_p, c_ulong, c_ulong, c_ulong])
 _f('XCreateSimpleWindow', c_ulong, [c_void_p, c_ulong, c_int, c_int, c_uint, c_uint,
                                     c_uint, c_ulong, c_ulong])
 
-_TRATADOR = ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda d, e: 0)
+_HANDLER = ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda d, e: 0)
 x11.XSetErrorHandler.argtypes = [ctypes.CFUNCTYPE(c_int, c_void_p, c_void_p)]
-x11.XSetErrorHandler(_TRATADOR)
+x11.XSetErrorHandler(_HANDLER)
 
 DPY = x11.XOpenDisplay(None)
-RAIZ = x11.XDefaultRootWindow(DPY)
+ROOT = x11.XDefaultRootWindow(DPY)
 
 KEYPRESS, KEYRELEASE, CLIENTMESSAGE = 2, 3, 33
 SHIFT, LOCK, CTRL, ALT, NUMLOCK, SUPER = 1, 2, 4, 8, 16, 64
@@ -69,104 +69,105 @@ class XEvent(Union):
     _fields_ = [('type', c_int), ('xkey', XKeyEvent),
                 ('xclient', XClientMessageEvent), ('pad', c_long * 24)]
 
-_atomos = {}
-def atomo(nome):
-    if nome not in _atomos:
-        _atomos[nome] = x11.XInternAtom(DPY, nome.encode(), False)
-    return _atomos[nome]
+_atoms = {}
+def atom(name):
+    if name not in _atoms:
+        _atoms[name] = x11.XInternAtom(DPY, name.encode(), False)
+    return _atoms[name]
 
-def propriedade(janela, nome):
-    """Valores de 32 bits (janelas, atomos, cardinais) de uma propriedade."""
-    tipo, fmt, n, resto = c_ulong(), c_int(), c_ulong(), c_ulong()
-    dados = c_void_p()
-    if x11.XGetWindowProperty(DPY, janela, atomo(nome), 0, 4096, False, 0, byref(tipo),
-                              byref(fmt), byref(n), byref(resto), byref(dados)) != 0 \
-            or not dados.value:
+def get_property(window, name):
+    """32-bit values (windows, atoms, cardinals) of a property."""
+    type_, fmt, n, rest = c_ulong(), c_int(), c_ulong(), c_ulong()
+    data = c_void_p()
+    if x11.XGetWindowProperty(DPY, window, atom(name), 0, 4096, False, 0, byref(type_),
+                              byref(fmt), byref(n), byref(rest), byref(data)) != 0 \
+            or not data.value:
         return []
-    r = list(ctypes.cast(dados, POINTER(c_ulong))[:n.value]) if fmt.value == 32 else []
-    x11.XFree(dados)
+    r = list(ctypes.cast(data, POINTER(c_ulong))[:n.value]) if fmt.value == 32 else []
+    x11.XFree(data)
     return r
 
-def define_cardinais(janela, nome, valores):
-    arr = (c_long * len(valores))(*valores)
-    x11.XChangeProperty(DPY, janela, atomo(nome), atomo('CARDINAL'), 32, 0, byref(arr), len(valores))
+def set_cardinals(window, name, values):
+    arr = (c_long * len(values))(*values)
+    x11.XChangeProperty(DPY, window, atom(name), atom('CARDINAL'), 32, 0, byref(arr), len(values))
     x11.XFlush(DPY)
 
-def mensagem_raiz(janela, tipo, *dados):
-    """ClientMessage para o WM, como os pagers fazem (EWMH)."""
+def root_message(window, type_, *data):
+    """A ClientMessage to the WM, as pagers do (EWMH)."""
     ev = XEvent()
     ev.xclient.type = CLIENTMESSAGE
     ev.xclient.send_event = 1
-    ev.xclient.window = janela
-    ev.xclient.message_type = atomo(tipo)
+    ev.xclient.window = window
+    ev.xclient.message_type = atom(type_)
     ev.xclient.format = 32
-    for i, v in enumerate(dados[:5]):
+    for i, v in enumerate(data[:5]):
         ev.xclient.data[i] = v
-    x11.XSendEvent(DPY, RAIZ, False, (1 << 20) | (1 << 19), byref(ev))  # SubstructureRedirect|Notify
+    x11.XSendEvent(DPY, ROOT, False, (1 << 20) | (1 << 19), byref(ev))  # SubstructureRedirect|Notify
     x11.XFlush(DPY)
 
-def janela_ativa():
-    v = propriedade(RAIZ, '_NET_ACTIVE_WINDOW')
+def active_window():
+    v = get_property(ROOT, '_NET_ACTIVE_WINDOW')
     return v[0] if v else 0
 
-def janelas_normais():
-    """Clientes de baixo para cima, sem a linha de status, o fundo e os avisos."""
-    fora = {atomo('_NET_WM_WINDOW_TYPE_DOCK'), atomo('_NET_WM_WINDOW_TYPE_DESKTOP'),
-            atomo('_NET_WM_WINDOW_TYPE_NOTIFICATION')}
-    return [j for j in propriedade(RAIZ, '_NET_CLIENT_LIST_STACKING')
-            if not fora & set(propriedade(j, '_NET_WM_WINDOW_TYPE'))]
+def normal_windows():
+    """Clients from bottom to top, without the status line, the background and notifications."""
+    left_out = {atom('_NET_WM_WINDOW_TYPE_DOCK'), atom('_NET_WM_WINDOW_TYPE_DESKTOP'),
+                atom('_NET_WM_WINDOW_TYPE_NOTIFICATION')}
+    return [w for w in get_property(ROOT, '_NET_CLIENT_LIST_STACKING')
+            if not left_out & set(get_property(w, '_NET_WM_WINDOW_TYPE'))]
 
-def keysym_nome(keycode):
+def keysym_name(keycode):
     s = x11.XKeysymToString(x11.XkbKeycodeToKeysym(DPY, keycode, 0, 0))
     return s.decode() if s else ''
 
 def keycode(keysym):
     return x11.XKeysymToKeycode(DPY, x11.XStringToKeysym(keysym.encode()))
 
-def pega_tecla(keysym, mods, sincrono=False):
-    """XGrabKey na raiz, repetido com NumLock e CapsLock para valer com eles ligados.
+def grab_key(keysym, mods, synchronous=False):
+    """XGrabKey on the root, repeated with NumLock and CapsLock so it works with them on.
 
-    Sincrono, o teclado congela a cada aperto ate o XAllowEvents: da tempo de
-    decidir se a tecla e nossa ou se volta para a janela (ReplayKeyboard).
+    Synchronous, the keyboard freezes on each press until XAllowEvents: that
+    gives time to decide whether the key is ours or goes back to the window
+    (ReplayKeyboard).
     """
     kc = keycode(keysym)
     if not kc:
         return None
     for extra in (0, NUMLOCK, LOCK, NUMLOCK | LOCK):
-        x11.XGrabKey(DPY, kc, mods | extra, RAIZ, True, 1, 0 if sincrono else 1)
+        x11.XGrabKey(DPY, kc, mods | extra, ROOT, True, 1, 0 if synchronous else 1)
     x11.XSync(DPY, False)
     return kc
 
-def solta_tecla(kc, mods):
+def ungrab_key(kc, mods):
     for extra in (0, NUMLOCK, LOCK, NUMLOCK | LOCK):
-        x11.XUngrabKey(DPY, kc, mods | extra, RAIZ)
+        x11.XUngrabKey(DPY, kc, mods | extra, ROOT)
     x11.XSync(DPY, False)
 
 ASYNC_KEYBOARD, REPLAY_KEYBOARD = 3, 5
 
-def libera_teclado(devolve, tempo):
-    """Fecha um grab sincrono: REPLAY entrega a tecla a janela em foco."""
-    x11.XAllowEvents(DPY, REPLAY_KEYBOARD if devolve else ASYNC_KEYBOARD, tempo)
+def release_keyboard(give_back, time_):
+    """Closes a synchronous grab: REPLAY hands the key to the focused window."""
+    x11.XAllowEvents(DPY, REPLAY_KEYBOARD if give_back else ASYNC_KEYBOARD, time_)
     x11.XFlush(DPY)
 
-def apertadas(*keysyms):
-    """Se alguma dessas teclas esta fisicamente apertada agora (XQueryKeymap)."""
-    mapa = (c_char * 32)()
-    x11.XQueryKeymap(DPY, mapa)
+def pressed(*keysyms):
+    """Whether any of these keys is physically held down now (XQueryKeymap)."""
+    keymap = (c_char * 32)()
+    x11.XQueryKeymap(DPY, keymap)
     for ks in keysyms:
         kc = keycode(ks)
-        if kc and mapa.raw[kc >> 3] & (1 << (kc & 7)):
+        if kc and keymap.raw[kc >> 3] & (1 << (kc & 7)):
             return True
     return False
 
-XKB_TECLADO_PRINCIPAL = 0x100   # XkbUseCoreKbd
+XKB_CORE_KEYBOARD = 0x100   # XkbUseCoreKbd
 
-def grupo_teclado():
-    """O layout travado agora (0 = o primeiro de setxkbmap -layout)."""
-    estado = (c_ubyte * 32)()   # XkbStateRec: group, locked_group, ...
-    x11.XkbGetState(DPY, XKB_TECLADO_PRINCIPAL, estado)
-    return estado[1]
+def keyboard_group():
+    """The layout locked now (0 = the first one of setxkbmap -layout)."""
+    state = (c_ubyte * 32)()   # XkbStateRec: group, locked_group, ...
+    x11.XkbGetState(DPY, XKB_CORE_KEYBOARD, state)
+    return state[1]
 
-def trava_grupo(g):
-    x11.XkbLockGroup(DPY, XKB_TECLADO_PRINCIPAL, g)
+def lock_group(g):
+    x11.XkbLockGroup(DPY, XKB_CORE_KEYBOARD, g)
     x11.XFlush(DPY)
