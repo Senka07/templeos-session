@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
-"""Gera o tema de cursor "TempleOS" (Xcursor) a partir do desenho do original.
+"""Makes the "TempleOS" cursor theme (Xcursor) from the original's drawing.
 
-DrawStdMs() (Adam/Gr/GrComposites.HC) chama GrArrow3(x+8,y+8 -> x,y): uma
-diagonal de 9 pixels com as duas linhas da ponta, de 5 pixels cada (w=2.75).
-O original desenha em XOR, entao a seta fica preta no branco e amarela no azul;
-o Xcursor nao faz XOR, e a aproximacao e a seta preta com contorno branco.
-DrawWaitMs() vira o cursor de espera: circulo vermelho cortado.
-Cada arquivo leva o cursor nas quatro escalas da sessao (sessao/escala.py),
-tamanho nominal 11, 22, 33 e 44: o XCURSOR_SIZE (11 x escala) escolhe.
+DrawStdMs() (Adam/Gr/GrComposites.HC) calls GrArrow3(x+8,y+8 -> x,y): a
+diagonal of 9 pixels with the two lines of the tip, 5 pixels each (w=2.75).
+The original draws in XOR, so the arrow is black on white and yellow on blue;
+Xcursor has no XOR, and the approximation is a black arrow with a white outline.
+DrawWaitMs() becomes the wait cursor: a crossed-out red circle.
+Each file carries the cursor in the session's four scales (session/scale.py),
+nominal size 11, 22, 33 and 44: XCURSOR_SIZE (11 x scale) picks.
 
-Uso: gerar-cursor.py [diretorio-de-icones]   (padrao: build/icons)
+Usage: make-cursor.py [icons-folder]   (default: build/icons)
 """
 import os, subprocess, sys, tempfile
 from PIL import Image, ImageDraw
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEST = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'build', 'icons'),
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEST = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build', 'icons'),
                     'TempleOS')
-ESCALAS = (1, 2, 3, 4)
-PRETO, BRANCO, LTRED, RED = (0, 0, 0, 255), (255, 255, 255, 255), (255, 85, 85, 255), (170, 0, 0, 255)
+SCALES = (1, 2, 3, 4)
+BLACK, WHITE, LTRED, RED = (0, 0, 0, 255), (255, 255, 255, 255), (255, 85, 85, 255), (170, 0, 0, 255)
 
-def seta(E):
-    pontos = {(i, i) for i in range(9)} | {(0, i) for i in range(5)} | {(i, 0) for i in range(5)}
+def arrow(E):
+    points = {(i, i) for i in range(9)} | {(0, i) for i in range(5)} | {(i, 0) for i in range(5)}
     im = Image.new('RGBA', ((9 + 2) * E, (9 + 2) * E), (0, 0, 0, 0))
-    for x, y in pontos:  # contorno: os 8 vizinhos de cada pixel da seta
+    for x, y in points:  # outline: the 8 neighbors of each pixel of the arrow
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
-                im.paste(BRANCO, ((x + 1 + dx) * E, (y + 1 + dy) * E, (x + 2 + dx) * E, (y + 2 + dy) * E))
-    for x, y in pontos:
-        im.paste(PRETO, ((x + 1) * E, (y + 1) * E, (x + 2) * E, (y + 2) * E))
+                im.paste(WHITE, ((x + 1 + dx) * E, (y + 1 + dy) * E, (x + 2 + dx) * E, (y + 2 + dy) * E))
+    for x, y in points:
+        im.paste(BLACK, ((x + 1) * E, (y + 1) * E, (x + 2) * E, (y + 2) * E))
     return im, (E, E)
 
-def espera(E):
+def wait(E):
     t = 17
     im = Image.new('RGBA', (t, t), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -43,27 +43,27 @@ def espera(E):
 
 os.makedirs(os.path.join(DEST, 'cursors'), exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
-    for nome, desenho in (('left_ptr', seta), ('watch', espera)):
-        cfg = os.path.join(tmp, nome + '.cfg')
-        linhas = []
-        for e in ESCALAS:
-            im, (hx, hy) = desenho(e)
-            png = os.path.join(tmp, '%s-%d.png' % (nome, e))
+    for name, drawing in (('left_ptr', arrow), ('watch', wait)):
+        cfg = os.path.join(tmp, name + '.cfg')
+        lines = []
+        for e in SCALES:
+            im, (hx, hy) = drawing(e)
+            png = os.path.join(tmp, '%s-%d.png' % (name, e))
             im.save(png)
-            # nominal 11 x escala nos dois, para o XCURSOR_SIZE achar o par certo
-            linhas.append('%d %d %d %s\n' % (11 * e, hx, hy, png))
-        open(cfg, 'w').write(''.join(linhas))
-        subprocess.run(['xcursorgen', cfg, os.path.join(DEST, 'cursors', nome)], check=True)
+            # nominal 11 x scale in both, so XCURSOR_SIZE finds the right pair
+            lines.append('%d %d %d %s\n' % (11 * e, hx, hy, png))
+        open(cfg, 'w').write(''.join(lines))
+        subprocess.run(['xcursorgen', cfg, os.path.join(DEST, 'cursors', name)], check=True)
 
-# O TempleOS tem um ponteiro so: todos os nomes viram a seta, menos os de espera.
-# Precisa ter TODOS os nomes que algum app pede: o que faltar aqui a libXcursor
-# vai buscar no tema "default" (~/.icons/default, que costuma ser outro tema).
-# Era assim que a mao do Okular (openhand/pointing_hand do Qt) escapava.
-# Os nomes do Qt saem de qxcbcursor.cpp; os hashes sao os nomes antigos.
-ESPERA = ['wait', 'watch', 'progress', 'left_ptr_watch', 'half-busy',
+# TempleOS has a single pointer: every name becomes the arrow, except the wait ones.
+# It needs ALL the names some app asks for: whatever is missing here libXcursor
+# looks for in the "default" theme (~/.icons/default, usually another theme).
+# That's how Okular's hand (Qt's openhand/pointing_hand) used to escape.
+# Qt's names come from qxcbcursor.cpp; the hashes are the old names.
+WAIT = ['wait', 'watch', 'progress', 'left_ptr_watch', 'half-busy',
           '0426c94ea35c87780ff01dc239897213', '00000000000000020006000e7e9ffc3f',
           '08e8e1c95fe2fc01f976f1e063a24ccd', '3ecb610c1bf2410f44200f48c40d3599']
-SETA = ['default', 'arrow', 'top_left_arrow', 'left_arrow', 'up_arrow', 'pointer', 'hand',
+ARROW = ['default', 'arrow', 'top_left_arrow', 'left_arrow', 'up_arrow', 'pointer', 'hand',
         'hand1', 'hand2', 'pointing_hand', 'openhand', 'closedhand', 'grab', 'grabbing',
         'dnd-none', 'dnd-ask', 'link', 'text', 'xterm', 'ibeam',
         'crosshair', 'cross', 'tcross', 'cross_reverse', 'diamond_cross', 'color-picker',
@@ -94,39 +94,39 @@ SETA = ['default', 'arrow', 'top_left_arrow', 'left_arrow', 'up_arrow', 'pointer
         'a2a266d0498c3104214a47bd64ab0fc8', 'b66166c04f8c3109214a4fbd64a50fc8',
         '4498f0e0c1937ffe01fd06f973665830', '9081237383d90e509aa00f00170e968f',
         'fcf21c00b30f7e3f83fe0dfd12e71cff']
-# Invisiveis de proposito (video em tela cheia esconde o ponteiro): nunca viram seta.
-INVISIVEIS = {'blank', 'none'}
+# Invisible on purpose (fullscreen video hides the pointer): never become the arrow.
+INVISIBLE = {'blank', 'none'}
 
-# E o que mais os outros temas instalados tiverem: qualquer um deles pode ser o
-# "default" da vez. Rodar de novo depois de instalar um tema de cursor novo.
-def nomes_instalados():
-    pastas = os.environ.get('XCURSOR_PATH', '').split(':') if os.environ.get('XCURSOR_PATH') else [
+# And whatever else the other installed themes have: any of them may be the
+# "default" of the moment. Run again after installing a new cursor theme.
+def installed_names():
+    folders = os.environ.get('XCURSOR_PATH', '').split(':') if os.environ.get('XCURSOR_PATH') else [
         os.path.expanduser('~/.local/share/icons'), os.path.expanduser('~/.icons'),
         '/usr/share/icons', '/usr/share/pixmaps']
-    achados = {}
-    for pasta in pastas:
-        if not os.path.isdir(pasta):
+    found = {}
+    for folder in folders:
+        if not os.path.isdir(folder):
             continue
-        for tema in os.listdir(pasta):
-            cur = os.path.join(pasta, tema, 'cursors')
-            if tema == 'TempleOS' or not os.path.isdir(cur):
+        for theme in os.listdir(folder):
+            cur = os.path.join(folder, theme, 'cursors')
+            if theme == 'TempleOS' or not os.path.isdir(cur):
                 continue
             for n in os.listdir(cur):
-                if n in achados or n in INVISIVEIS or n.startswith('.'):
+                if n in found or n in INVISIBLE or n.startswith('.'):
                     continue
-                alvo = os.path.basename(os.path.realpath(os.path.join(cur, n)))
-                achados[n] = 'watch' if (n in ESPERA or alvo in ESPERA) else 'left_ptr'
-    return achados
+                target = os.path.basename(os.path.realpath(os.path.join(cur, n)))
+                found[n] = 'watch' if (n in WAIT or target in WAIT) else 'left_ptr'
+    return found
 
-extras = nomes_instalados()
-SETA = sorted((set(SETA) | {n for n, a in extras.items() if a == 'left_ptr'}) - set(ESPERA) - {'left_ptr'})
-ESPERA = sorted((set(ESPERA) | {n for n, a in extras.items() if a == 'watch'}) - {'watch'})
-for alvo, nomes in (('left_ptr', SETA), ('watch', ESPERA)):
-    for n in nomes:
+extras = installed_names()
+ARROW = sorted((set(ARROW) | {n for n, a in extras.items() if a == 'left_ptr'}) - set(WAIT) - {'left_ptr'})
+WAIT = sorted((set(WAIT) | {n for n, a in extras.items() if a == 'watch'}) - {'watch'})
+for target, names in (('left_ptr', ARROW), ('watch', WAIT)):
+    for n in names:
         p = os.path.join(DEST, 'cursors', n)
         if os.path.lexists(p):
             os.remove(p)
-        os.symlink(alvo, p)
+        os.symlink(target, p)
 open(os.path.join(DEST, 'index.theme'), 'w').write(
-    '[Icon Theme]\nName=TempleOS\nComment=Ponteiro do TempleOS (DrawStdMs), de 1x a 4x\n')
-print('cursor em', DEST)
+    '[Icon Theme]\nName=TempleOS\nComment=TempleOS pointer (DrawStdMs), from 1x to 4x\n')
+print('cursor in', DEST)
