@@ -51,7 +51,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import paleta
 
-VERSAO = 2   # sobe quando a conversao mudar, para o cache velho nao valer
+VERSAO = 3   # sobe quando a conversao mudar, para o cache velho nao valer
 FILTROS = ('traco', 'cores', 'livre')
 AJUSTES = ('caber', 'cobrir')
 POSICOES = ('centro', 'esquerda', 'direita')
@@ -186,8 +186,12 @@ def converte(o, cores, larg, alt, e, reg=None):
         img = _traco(img, cores, o)
     elif o['filtro'] == 'cores':
         img = _cores(img, cores)
+    # no "cobrir" a imagem passa da regiao: corta nela, senao vaza para tras
+    # do monitor de tarefas e da linha de status
+    caixa = Image.new('RGBA', (rw, rh), (0, 0, 0, 0))
+    caixa.paste(img, (x - rx, y - ry))
     tela = Image.new('RGBA', (gl, ga), (0, 0, 0, 0))
-    tela.paste(img, (x, y))
+    tela.paste(caixa, (rx, ry))
     if not livre and e > 1:
         tela = tela.resize((gl * e, ga * e), Image.Resampling.NEAREST).crop((0, 0, larg, alt))
     return tela
