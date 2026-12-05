@@ -1,135 +1,137 @@
 #!/usr/bin/env python3
-"""Escala da sessao: quantos pixels de tela por pixel do TempleOS.
+"""The session scale: how many screen pixels per TempleOS pixel.
 
-O original e 640x480. A escala e o maior multiplo inteiro dessa tela que cabe
-na nossa, ate 4x: 1280x1024 e 1920x1080 dao 2x, 2560x1440 da 3x, 3840x2160
-da 4x, 1024x768 da 1x. Inteiro porque a fonte e de pixels: com 1,5x cada pixel
-do glifo sairia com um tamanho. A escala tambem pode ser escolhida ("escala"
-no tema.json, ver fontes.py), ate o tamanho em que ainda cabe meia tela do
-original (320x240): 3x numa 1280x1024. TEMPLEOS_ESCALA (1 a 4) fixa um valor
-por cima de tudo (o testar.sh usa).
+The original is 640x480. The scale is the largest whole multiple of that
+screen that fits in ours, up to 4x: 1280x1024 and 1920x1080 give 2x,
+2560x1440 gives 3x, 3840x2160 gives 4x, 1024x768 gives 1x. Whole because the
+font is made of pixels: at 1.5x each glyph pixel would come out a different
+size. The scale can also be chosen ("scale" in theme.json, see fonts.py), up
+to the size where half of the original screen (320x240) still fits: 3x on a
+1280x1024. TEMPLEOS_SCALE (1 to 4) pins a value over everything (test.sh
+uses it).
 
-O que segue a escala: o texto e as janelas desenhadas pela sessao (texto.py),
-a moldura das janelas e os menus do xfwm4 (um tema por escala, ver
-xfwm4/gerar-tema.py), a fonte dos titulos, o cursor e o bloqueador. O terminal
-e os apps ficam com o tamanho de letra deles.
+What follows the scale: the text and windows the session draws (text.py),
+xfwm4's window frames and menus (one theme per scale, see
+xfwm4/make-theme.py), the title font, the cursor and the screen locker. The
+terminal and the apps keep their own font size.
 
-Os processos que vivem a sessao inteira (fundo, atalhos, avisos) chamam
-segue(): se a resolucao mudar e a escala junto, o processo se reinicia com
-exec, com os mesmos argumentos e o mesmo ambiente.
+The processes that live the whole session (background, shortcuts,
+notifications) call follow(): if the resolution changes and the scale with
+it, the process restarts itself with exec, with the same arguments and the
+same environment.
 
-Rodado como programa, imprime a escala da tela atual; com --sh, as variaveis
-que o sessao.sh usa no login.
+Run as a program, it prints the scale of the current screen; with --sh, the
+variables session.sh uses at login.
 """
 import os, signal, subprocess, sys, warnings
 
-MAXIMA = 4
+MAX = 4
 
-def maxima(largura, altura):
-    """A maior escala escolhida que esta tela aceita: meia tela do original."""
-    return max(1, min(largura // 320, altura // 240, MAXIMA))
+def max_scale(width, height):
+    """The largest chosen scale this screen accepts: half of the original screen."""
+    return max(1, min(width // 320, height // 240, MAX))
 
-def calcula(largura, altura):
-    fixa = os.environ.get('TEMPLEOS_ESCALA', '').strip()
-    if fixa.isdigit() and int(fixa) >= 1:
-        return min(int(fixa), MAXIMA)
-    import fontes
-    pedida = fontes.escala_pedida()
-    if pedida:
-        return min(pedida, maxima(largura, altura))
-    return max(1, min(largura // 640, altura // 480, MAXIMA))
+def compute(width, height):
+    pinned = os.environ.get('TEMPLEOS_SCALE', '').strip()
+    if pinned.isdigit() and int(pinned) >= 1:
+        return min(int(pinned), MAX)
+    import fonts
+    asked = fonts.requested_scale()
+    if asked:
+        return min(asked, max_scale(width, height))
+    return max(1, min(width // 640, height // 480, MAX))
 
-def tamanho_tela():
-    """Tamanho do XScreen, que o RandR atualiza na hora (ver o fundo.py)."""
+def screen_size():
+    """Size of the XScreen, which RandR updates right away (see background.py)."""
     try:
         import gi
         gi.require_version('Gdk', '3.0')
         from gi.repository import Gdk
-        tela = Gdk.Screen.get_default()
-        if tela is None:
-            # Sem Gtk importado ninguem abriu o display ainda
+        screen = Gdk.Screen.get_default()
+        if screen is None:
+            # Without Gtk imported nobody opened the display yet
             ok = Gdk.init_check([])
             ok = ok[0] if isinstance(ok, tuple) else ok
-            tela = Gdk.Screen.get_default() if ok else None
-        if tela is None:
+            screen = Gdk.Screen.get_default() if ok else None
+        if screen is None:
             return None
-        with warnings.catch_warnings():  # obsoletos, mas sao o XScreen
+        with warnings.catch_warnings():  # deprecated, but they are the XScreen
             warnings.simplefilter('ignore')
-            return tela.get_width(), tela.get_height()
+            return screen.get_width(), screen.get_height()
     except (ImportError, ValueError):
         return None
 
-def da_tela():
-    t = tamanho_tela()
-    return calcula(*t) if t else 2
+def for_screen():
+    t = screen_size()
+    return compute(*t) if t else 2
 
-E = da_tela()
+E = for_screen()
 
-def nome_tema(e=E):
-    """Tema do xfwm4 e GTK desta escala. O de 2x guarda o nome antigo."""
+def theme_name(e=E):
+    """The xfwm4 and GTK theme for this scale. The 2x one keeps the old name."""
     return 'TempleOS' if e == 2 else 'TempleOS-%dx' % e
 
-def tamanho_cursor(e=E):
-    return 11 * e   # a seta do original tem 9 pixels mais o contorno
+def cursor_size(e=E):
+    return 11 * e   # the original's arrow is 9 pixels plus the outline
 
-def fonte_titulo(e=E):
-    return 'Temple Std %d' % (6 * e)   # 8 px = 6 pt a 96 DPI
+def title_font(e=E):
+    return 'Temple Std %d' % (6 * e)   # 8 px = 6 pt at 96 DPI
 
-def conf_xsettingsd():
-    """Copia do xsettingsd.conf com o tamanho do cursor da escala (o sessao.sh sobe
-    o xsettingsd com ela; aplica_no_wm() reescreve e manda SIGHUP)."""
-    pasta = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
-    # um por display: uma sessao de teste no Xephyr nao mexe no da sessao real
-    tela = ''.join(c for c in os.environ.get('DISPLAY', '') if c.isalnum()) or 'x'
-    return os.path.join(pasta, 'templeos-xsettingsd-%d-%s.conf' % (os.getuid(), tela))
+def xsettingsd_conf():
+    """Copy of xsettingsd.conf with this scale's cursor size (session.sh starts
+    xsettingsd with it; apply_to_wm() rewrites it and sends SIGHUP)."""
+    folder = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
+    # one per display: a test session in Xephyr leaves the real session's alone
+    screen = ''.join(c for c in os.environ.get('DISPLAY', '') if c.isalnum()) or 'x'
+    return os.path.join(folder, 'templeos-xsettingsd-%d-%s.conf' % (os.getuid(), screen))
 
-def escreve_xsettingsd(e=E):
-    modelo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'xsettingsd.conf')
-    linhas = []
-    for l in open(modelo):
+def write_xsettingsd(e=E):
+    template = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'xsettingsd.conf')
+    lines = []
+    for l in open(template):
         if l.startswith('Gtk/CursorThemeSize'):
-            l = 'Gtk/CursorThemeSize %d\n' % tamanho_cursor(e)
-        linhas.append(l)
-    destino = conf_xsettingsd()
-    novo = ''.join(linhas)
+            l = 'Gtk/CursorThemeSize %d\n' % cursor_size(e)
+        lines.append(l)
+    dest = xsettingsd_conf()
+    new = ''.join(lines)
     try:
-        if open(destino).read() == novo:
+        if open(dest).read() == new:
             return False
     except OSError:
         pass
-    open(destino, 'w').write(novo)
+    open(dest, 'w').write(new)
     return True
 
-def _xfconf(prop, valor=None):
+def _xfconf(prop, value=None):
     cmd = ['xfconf-query', '-c', 'xfwm4', '-p', prop]
     try:
-        if valor is None:
+        if value is None:
             return subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout.strip()
-        subprocess.run(cmd + ['-s', valor], timeout=5)
+        subprocess.run(cmd + ['-s', value], timeout=5)
     except (OSError, subprocess.TimeoutExpired) as e:
-        print('escala: xfconf-query:', e, file=sys.stderr)
+        print('scale: xfconf-query:', e, file=sys.stderr)
     return None
 
-def aplica_no_wm(e=E):
-    """Tema e fonte de titulo do xfwm4, tamanho do cursor. So o que mudou."""
-    tema = nome_tema(e)
-    temas = [os.path.join(os.path.expanduser('~/.local/share/themes'), tema),
-             os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          'build', 'themes', tema)]
-    if not any(os.path.isdir(t) for t in temas):
-        print('escala: falta o tema %s (rode o install.sh de novo); fica o de 2x' % tema,
+def apply_to_wm(e=E):
+    """xfwm4 theme and title font, cursor size. Only what changed."""
+    theme = theme_name(e)
+    themes = [os.path.join(os.path.expanduser('~/.local/share/themes'), theme),
+              os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'build', 'themes', theme)]
+    if not any(os.path.isdir(t) for t in themes):
+        print('scale: theme %s is missing (run install.sh again); keeping the 2x one' % theme,
               file=sys.stderr)
-        tema = nome_tema(2)
-    if _xfconf('/general/theme') != tema:
-        _xfconf('/general/theme', tema)
-    if _xfconf('/general/title_font') != fonte_titulo(e):
-        _xfconf('/general/title_font', fonte_titulo(e))
+        theme = theme_name(2)
+    if _xfconf('/general/theme') != theme:
+        _xfconf('/general/theme', theme)
+    if _xfconf('/general/title_font') != title_font(e):
+        _xfconf('/general/title_font', title_font(e))
     try:
-        subprocess.run(['xrdb', '-merge'], input='Xcursor.size: %d\n' % tamanho_cursor(e),
+        subprocess.run(['xrdb', '-merge'], input='Xcursor.size: %d\n' % cursor_size(e),
                        text=True, timeout=5)
     except (OSError, subprocess.TimeoutExpired):
         pass
-    if escreve_xsettingsd(e):
+    if write_xsettingsd(e):
         for p in os.listdir('/proc'):
             if not p.isdigit():
                 continue
@@ -138,73 +140,73 @@ def aplica_no_wm(e=E):
             except OSError:
                 continue
             if cmd and os.path.basename(cmd[0]) == b'xsettingsd' and \
-                    conf_xsettingsd().encode() in cmd:
+                    xsettingsd_conf().encode() in cmd:
                 os.kill(int(p), signal.SIGHUP)
 
-def reinicia(argumentos=None, antes=None, e=None):
-    """exec no mesmo programa: escala nova (segue()) ou paleta nova (paleta.segue())."""
-    if antes:
-        antes()
-    args = argumentos() if argumentos else sys.argv[1:]
+def restart(arguments=None, before=None, e=None):
+    """exec into the same program: a new scale (follow()) or a new palette (palette.follow())."""
+    if before:
+        before()
+    args = arguments() if arguments else sys.argv[1:]
     if e is not None:
-        # o que os filhos herdam (apps abertos pelos atalhos, por exemplo)
-        os.environ['XCURSOR_SIZE'] = str(tamanho_cursor(e))
-        os.environ['GTK_THEME'] = nome_tema(e)
-        # o atalhos.py desce as janelas que a moldura maior pos sob o status
-        os.environ['TEMPLEOS_ESCALA_ANTERIOR'] = str(E)
+        # what the children inherit (apps opened by the shortcuts, for example)
+        os.environ['XCURSOR_SIZE'] = str(cursor_size(e))
+        os.environ['GTK_THEME'] = theme_name(e)
+        # shortcuts.py moves down the windows the bigger frame put under the status line
+        os.environ['TEMPLEOS_PREVIOUS_SCALE'] = str(E)
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + args)
 
-def segue(argumentos=None, antes=None):
-    """Reinicia o processo (exec) quando a escala da tela mudar.
+def follow(arguments=None, before=None):
+    """Restarts the process (exec) when the screen's scale changes.
 
-    argumentos(): a lista de argumentos para o processo novo (padrao: os
-    mesmos). antes(): o que fazer antes do exec. Os sockets do X e do D-Bus
-    tem O_CLOEXEC e fecham sozinhos, e com eles os grabs de tecla e os nomes
-    no barramento.
+    arguments(): the argument list for the new process (default: the same
+    ones). before(): what to do before the exec. The X and D-Bus sockets have
+    O_CLOEXEC and close by themselves, and with them the key grabs and the
+    names on the bus.
     """
     import gi
     gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, GLib
-    tela = Gdk.Screen.get_default()
-    pendente = []
+    screen = Gdk.Screen.get_default()
+    pending = []
 
-    def confere():
-        pendente.clear()
-        nova = da_tela()
-        if nova != E:
-            print('escala %d -> %d: reiniciando %s' % (E, nova, sys.argv[0]), file=sys.stderr)
-            reinicia(argumentos, antes, nova)
+    def check():
+        pending.clear()
+        new = for_screen()
+        if new != E:
+            print('scale %d -> %d: restarting %s' % (E, new, sys.argv[0]), file=sys.stderr)
+            restart(arguments, before, new)
         return False
 
-    def mudou(*_):
-        if not pendente:  # espera os eventos da troca assentarem
-            pendente.append(GLib.timeout_add(300, confere))
-    tela.connect('size-changed', mudou)
-    tela.connect('monitors-changed', mudou)
+    def changed(*_):
+        if not pending:  # wait for the switch's events to settle
+            pending.append(GLib.timeout_add(300, check))
+    screen.connect('size-changed', changed)
+    screen.connect('monitors-changed', changed)
 
-    # escala escolhida (fontes.py aplica grava o fontes.json)
-    import fontes
-    visto = []
+    # chosen scale (fonts.py apply writes fonts.json)
+    import fonts
+    seen = []
 
-    def arquivo():
+    def watch_file():
         try:
-            m = os.stat(fontes.arq_aplicada()).st_mtime_ns
+            m = os.stat(fonts.applied_file()).st_mtime_ns
         except OSError:
             m = None
-        if visto and m != visto[0]:
-            mudou()
-        visto[:] = [m]
+        if seen and m != seen[0]:
+            changed()
+        seen[:] = [m]
         return True
-    arquivo()
-    GLib.timeout_add_seconds(2, arquivo)
+    watch_file()
+    GLib.timeout_add_seconds(2, watch_file)
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--sh']:
-        # para o sessao.sh: eval "$(python3 escala.py --sh)"
-        escreve_xsettingsd()
-        print("TEMPLEOS_E=%d TEMPLEOS_TEMA='%s' XCURSOR_SIZE=%d TEMPLEOS_XSETTINGSD='%s'"
-              % (E, nome_tema(), tamanho_cursor(), conf_xsettingsd()))
+        # for session.sh: eval "$(python3 scale.py --sh)"
+        write_xsettingsd()
+        print("TEMPLEOS_E=%d TEMPLEOS_THEME='%s' XCURSOR_SIZE=%d TEMPLEOS_XSETTINGSD='%s'"
+              % (E, theme_name(), cursor_size(), xsettingsd_conf()))
     else:
         print(E)

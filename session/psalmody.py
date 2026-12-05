@@ -1,78 +1,78 @@
-"""As cancoes do Psalmody: ler, classificar e gravar, como o JukeBox original.
+"""Psalmody songs: reading, rating and saving them, like the original JukeBox.
 
-Uma cancao e um programa HolyC (`Apps/Psalmody/Examples/*.HC`): uma funcao
-Song() com Play("notas", "pa\\0la\\0vras") dentro de um `while`. Aqui nao ha
-compilador de HolyC; `Cancao` reconhece o que o Psalmody escreve e o que as
-cancoes do Terry usam: Play(), texto solto entre aspas, music.tempo,
-music.stacatto_factor, MusicSettingsRst, Fs->text_attr e o laco. O que tiver
-DrawIt (as "has graphics") toca e mostra a letra, mas sem o desenho.
+A song is a HolyC program (`Apps/Psalmody/Examples/*.HC`): a Song() function
+with Play("notes", "wo\\0rds") inside a `while`. There's no HolyC compiler
+here; `Song` recognizes what Psalmody writes and what Terry's songs use:
+Play(), loose text between quotes, music.tempo, music.stacatto_factor,
+MusicSettingsRst, Fs->text_attr and the loop. Whatever has DrawIt (the "has
+graphics" ones) plays and shows the lyrics, but without the drawing.
 
-A primeira linha e um comentario com a nota e a categoria (Doc/Tips.DD):
-"//9 has words". O terceiro caractere e a nota de 0 a 9.
+The first line is a comment with the rating and the category (Doc/Tips.DD):
+"//9 has words". The third character is the rating, from 0 to 9.
 
-O arquivo e um documento DolDoc: o texto ate o primeiro NUL, depois os dados
-binarios dos sprites. Tudo o que se grava aqui mexe so no texto e preserva os
-bytes do resto.
+The file is a DolDoc document: the text up to the first NUL, then the
+sprites' binary data. Everything saved here only touches the text and keeps
+the bytes of the rest.
 """
 import os, re, shutil
 
-from texto import RAIZ
+from text import ROOT
 
-CORES_NOME = {n: i for i, n in enumerate(
+COLOR_NAMES = {n: i for i, n in enumerate(
     'BLACK BLUE GREEN CYAN RED PURPLE BROWN LTGRAY DKGRAY LTBLUE LTGREEN LTCYAN LTRED '
     'LTPURPLE YELLOW WHITE'.split())}
 
-PASTA = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'),
-                     'templeos', 'Psalmody')
-EXEMPLOS = os.path.join(RAIZ, 'dados', 'psalmody')
+FOLDER = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'),
+                      'templeos', 'Psalmody')
+EXAMPLES = os.path.join(ROOT, 'data', 'psalmody')
 
-# categoria -> cor no JukeBox (BLACK incomplete, GREEN graphics, BLUE words,
-# CYAN special, RED no nothing), na ordem em que o original testa
-CATEGORIAS = [('incomplete', 'BLACK'), ('has graphics', 'GREEN'), ('has words', 'BLUE'),
+# category -> color in the JukeBox (BLACK incomplete, GREEN graphics, BLUE words,
+# CYAN special, RED no nothing), in the order the original tests them
+CATEGORIES = [('incomplete', 'BLACK'), ('has graphics', 'GREEN'), ('has words', 'BLUE'),
               ('special', 'CYAN'), ('no nothing', 'RED')]
 
-def prepara():
-    """Install.HC cria ~/Psalmody. Aqui ela ja nasce com as cancoes da ISO,
-    para que dar nota e apagar funcionem nelas como nas suas."""
-    if not os.path.isdir(PASTA):
-        os.makedirs(PASTA)
-        for n in sorted(os.listdir(EXEMPLOS)):
+def prepare():
+    """Install.HC creates ~/Psalmody. Here it starts with the ISO's songs,
+    so that rating and deleting work on them as on your own."""
+    if not os.path.isdir(FOLDER):
+        os.makedirs(FOLDER)
+        for n in sorted(os.listdir(EXAMPLES)):
             if n.endswith('.HC'):
-                shutil.copy(os.path.join(EXEMPLOS, n), os.path.join(PASTA, n))
-    return PASTA
+                shutil.copy(os.path.join(EXAMPLES, n), os.path.join(FOLDER, n))
+    return FOLDER
 
-def lista():
+def list_songs():
     r = []
-    for n in sorted(os.listdir(PASTA), key=str.lower):
-        caminho = os.path.join(PASTA, n)
-        if n.endswith('.HC') and os.path.isfile(caminho):
+    for n in sorted(os.listdir(FOLDER), key=str.lower):
+        path = os.path.join(FOLDER, n)
+        if n.endswith('.HC') and os.path.isfile(path):
             try:
-                c = Cancao(caminho)
+                s = Song(path)
             except OSError:
                 continue
-            if 'Play(' in c.texto:   # FileOcc("Play(",...): o resto nao e cancao
-                r.append(c)
+            if 'Play(' in s.text:   # FileOcc("Play(",...): the rest isn't a song
+                r.append(s)
     return r
 
-# ---------------------------------------------------------------- leitura
-def _partes(caminho):
-    dados = open(caminho, 'rb').read()
-    i = dados.find(b'\0')
+# ---------------------------------------------------------------- reading
+def _parts(path):
+    data = open(path, 'rb').read()
+    i = data.find(b'\0')
     if i < 0:
-        return dados.decode('latin1'), b''
-    return dados[:i].decode('latin1'), dados[i:]
+        return data.decode('latin1'), b''
+    return data[:i].decode('latin1'), data[i:]
 
-def _sem_doldoc(t):
-    """O que o compilador ve: $$ vira $, os outros comandos DolDoc somem."""
+def _strip_doldoc(t):
+    """What the compiler sees: $$ becomes $, the other DolDoc commands vanish."""
     return re.sub(r'\$\$|\$[^$\n]*\$', lambda m: '$' if m.group() == '$$' else '', t)
 
 TOKEN = re.compile(r'''
     (?P<com>//[^\n]*|/\*.*?\*/)
   | (?P<str>"(?:\\.|[^"\\])*")
   | (?P<chr>'(?:\\.|[^'\\])*')
-  | (?P<nome>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)
+  | (?P<name>[A-Za-z_]\w*(?:(?:->|\.)[A-Za-z_]\w*)*)
   | (?P<num>\d+\.?\d*|\.\d+)
-  | (?P<esp>\s+)
+  | (?P<space>\s+)
   | (?P<op><<|.)
 ''', re.S | re.X)
 
@@ -88,200 +88,200 @@ def _tokens(t):
     r = []
     for m in TOKEN.finditer(t):
         k = m.lastgroup
-        if k in ('com', 'esp'):
+        if k in ('com', 'space'):
             continue
         r.append((k, m.group()))
     return r
 
-def _fecha(toks, i, abre, fecha):
-    """Indice do `fecha` que casa com o `abre` em toks[i]."""
+def _matching(toks, i, opening, closing):
+    """Index of the `closing` that matches the `opening` at toks[i]."""
     n = 0
     for j in range(i, len(toks)):
-        if toks[j][1] == abre:
+        if toks[j][1] == opening:
             n += 1
-        elif toks[j][1] == fecha:
+        elif toks[j][1] == closing:
             n -= 1
             if n == 0:
                 return j
     return len(toks)
 
-def _cor(nome):
-    return CORES_NOME.get(nome.upper())
+def _color(name):
+    return COLOR_NAMES.get(name.upper())
 
 def _ops(toks):
-    """Operacoes de um trecho do corpo de Song(). Devolve (antes, laco):
-    `laco` e None se nao houver while."""
-    ops, i, inicio = [], 0, True
+    """Operations of a piece of Song()'s body. Returns (before, loop):
+    `loop` is None if there's no while."""
+    ops, i, start = [], 0, True
     while i < len(toks):
         k, v = toks[i]
-        prox = toks[i + 1][1] if i + 1 < len(toks) else ''
-        if v == 'while' and prox == '(':
-            j = _fecha(toks, i + 1, '(', ')')
+        nxt = toks[i + 1][1] if i + 1 < len(toks) else ''
+        if v == 'while' and nxt == '(':
+            j = _matching(toks, i + 1, '(', ')')
             if j + 1 < len(toks) and toks[j + 1][1] == '{':
-                fim = _fecha(toks, j + 1, '{', '}')
-                laco, _ = _ops(toks[j + 2:fim])
-                return ops, laco
+                end = _matching(toks, j + 1, '{', '}')
+                loop, _ = _ops(toks[j + 2:end])
+                return ops, loop
             i = j + 1
             continue
-        if v == 'Play' and prox == '(':
-            fim = _fecha(toks, i + 1, '(', ')')
-            args, atual = [], []
-            for kk, vv in toks[i + 2:fim]:
+        if v == 'Play' and nxt == '(':
+            end = _matching(toks, i + 1, '(', ')')
+            args, current = [], []
+            for kk, vv in toks[i + 2:end]:
                 if vv == ',':
-                    args.append(atual); atual = []
+                    args.append(current); current = []
                 elif kk == 'str':
-                    atual.append(_literal(vv))
-            args.append(atual)
-            notas = ''.join(args[0]) if args and args[0] else ''
-            palavras = None
+                    current.append(_literal(vv))
+            args.append(current)
+            notes = ''.join(args[0]) if args and args[0] else ''
+            words = None
             if len(args) > 1 and args[1]:
-                palavras = [p.replace('\x1f', ' ') for p in ''.join(args[1]).split('\0')]
-            ops.append(('play', notas, palavras))
-            i = fim + 1
-        elif k == 'str' and inicio:
-            partes = []
+                words = [w.replace('\x1f', ' ') for w in ''.join(args[1]).split('\0')]
+            ops.append(('play', notes, words))
+            i = end + 1
+        elif k == 'str' and start:
+            parts = []
             while i < len(toks) and toks[i][0] == 'str':
-                partes.append(_literal(toks[i][1])); i += 1
-            ops.append(('texto', ''.join(partes)))
+                parts.append(_literal(toks[i][1])); i += 1
+            ops.append(('text', ''.join(parts)))
         elif v == 'MusicSettingsRst':
-            ops.append(('reinicia',)); i += 1
-        elif v in ('music.tempo', 'music.stacatto_factor') and prox == '=':
+            ops.append(('reset',)); i += 1
+        elif v in ('music.tempo', 'music.stacatto_factor') and nxt == '=':
             j = i + 2
-            sinal = -1 if j < len(toks) and toks[j][1] == '-' else 1
-            j += sinal < 0
+            sign = -1 if j < len(toks) and toks[j][1] == '-' else 1
+            j += sign < 0
             if j < len(toks) and toks[j][0] == 'num':
                 ops.append(('tempo' if v == 'music.tempo' else 'staccato',
-                            sinal * float(toks[j][1])))
+                            sign * float(toks[j][1])))
             i = j + 1
-        elif v == 'Fs->text_attr' and prox == '=':
-            # Fs->text_attr=FUNDO<<4+FRENTE;
-            fim = i + 2
-            while fim < len(toks) and toks[fim][1] != ';':
-                fim += 1
-            nomes = [vv for kk, vv in toks[i + 2:fim] if kk == 'nome']
-            if len(nomes) == 2 and None not in map(_cor, nomes):
-                ops.append(('cores', _cor(nomes[0]), _cor(nomes[1])))
-            i = fim
+        elif v == 'Fs->text_attr' and nxt == '=':
+            # Fs->text_attr=BACKGROUND<<4+FOREGROUND;
+            end = i + 2
+            while end < len(toks) and toks[end][1] != ';':
+                end += 1
+            names = [vv for kk, vv in toks[i + 2:end] if kk == 'name']
+            if len(names) == 2 and None not in map(_color, names):
+                ops.append(('colors', _color(names[0]), _color(names[1])))
+            i = end
         else:
             i += 1
-        inicio = v in (';', '{', '}') or (k == 'nome' and v in ('try', 'else', 'do'))
+        start = v in (';', '{', '}') or (k == 'name' and v in ('try', 'else', 'do'))
     return ops, None
 
-class Cancao:
-    def __init__(self, caminho):
-        self.caminho = caminho
-        self.nome = os.path.basename(caminho)[:-3]   # FileExtRem
-        self.texto, self.binario = _partes(caminho)
-        primeira = self.texto.split('\n', 1)[0]
-        self.nota = primeira[2] if len(primeira) > 2 and primeira[2].isdigit() else '0'
-        self.cor = None
-        for cat, cor in CATEGORIAS:
-            if cat in primeira:
-                self.cor = CORES_NOME[cor]
+class Song:
+    def __init__(self, path):
+        self.path = path
+        self.name = os.path.basename(path)[:-3]   # FileExtRem
+        self.text, self.binary = _parts(path)
+        first = self.text.split('\n', 1)[0]
+        self.rating = first[2] if len(first) > 2 and first[2].isdigit() else '0'
+        self.color = None
+        for cat, color in CATEGORIES:
+            if cat in first:
+                self.color = COLOR_NAMES[color]
                 break
-        self._programa = None
+        self._program = None
 
-    # ------------------------------------------------------------ programa
-    def programa(self):
-        """(premio, antes, laco) do texto como o compilador o ve."""
-        if self._programa is None:
-            t = _sem_doldoc(self.texto)
-            premio = None
+    # ------------------------------------------------------------ program
+    def program(self):
+        """(reward, before, loop) of the text as the compiler sees it."""
+        if self._program is None:
+            t = _strip_doldoc(self.text)
+            reward = None
             m = re.search(r'CallExtStr\s*\(\s*"JukeReward"\s*,', t)
             if m:
                 toks = _tokens(t[m.end():])
-                fim = _fecha([('op', '(')] + toks, 0, '(', ')') - 1
-                premio = ''.join(_literal(v) for k, v in toks[:fim] if k == 'str')
-            antes, laco = [], None
+                end = _matching([('op', '(')] + toks, 0, '(', ')') - 1
+                reward = ''.join(_literal(v) for k, v in toks[:end] if k == 'str')
+            before, loop = [], None
             m = re.search(r'\bSong\s*\(\s*\)\s*\{', t)
             if m:
                 toks = _tokens(t[m.end() - 1:])
-                corpo = toks[1:_fecha(toks, 0, '{', '}')]
-                antes, laco = _ops(corpo)
-            self._programa = (premio, antes, laco)
-        return self._programa
+                body = toks[1:_matching(toks, 0, '{', '}')]
+                before, loop = _ops(body)
+            self._program = (reward, before, loop)
+        return self._program
 
-    def operacoes(self):
-        """Gerador para o Tocador: o comeco uma vez, o laco para sempre."""
-        premio, antes, laco = self.programa()
-        if premio:
-            yield ('premio', premio)
-        yield from antes
-        if laco and any(op[0] == 'play' for op in laco):
+    def operations(self):
+        """Generator for the Player: the start once, the loop forever."""
+        reward, before, loop = self.program()
+        if reward:
+            yield ('reward', reward)
+        yield from before
+        if loop and any(op[0] == 'play' for op in loop):
             while True:
-                yield from laco
+                yield from loop
 
-    # ------------------------------------------------------------ gravacao
-    def _grava(self, texto):
-        tmp = self.caminho + '.tmp'
+    # ------------------------------------------------------------ saving
+    def _write(self, text):
+        tmp = self.path + '.tmp'
         with open(tmp, 'wb') as f:
-            f.write(texto.encode('latin1', 'replace') + self.binario)
-        os.replace(tmp, self.caminho)
-        self.texto = texto
-        self._programa = None
+            f.write(text.encode('latin1', 'replace') + self.binary)
+        os.replace(tmp, self.path)
+        self.text = text
+        self._program = None
 
-    def da_nota(self, digito):
-        """JBPutKey '0'-'9': o terceiro caractere da primeira linha."""
-        primeira, _, resto = self.texto.partition('\n')
-        if len(primeira) < 3:
+    def rate(self, digit):
+        """JBPutKey '0'-'9': the third character of the first line."""
+        first, _, rest = self.text.partition('\n')
+        if len(first) < 3:
             return
-        self._grava(primeira[:2] + digito + primeira[3:] + '\n' + resto)
-        self.nota = digito
+        self._write(first[:2] + digit + first[3:] + '\n' + rest)
+        self.rating = digit
 
-    def recompensa(self, palavras):
-        """JBPutKey 'r': uma arvore Reward1/Reward2 com CallExtStr("JukeReward",...)
-        logo depois da primeira linha; cada 'r' acrescenta uma linha de palavras."""
-        linha = '"%s "\n' % ' '.join(palavras)
-        t = self.texto
+    def add_reward(self, words):
+        """JBPutKey 'r': a Reward1/Reward2 tree with CallExtStr("JukeReward",...)
+        right after the first line; each 'r' adds a line of words."""
+        line = '"%s "\n' % ' '.join(words)
+        t = self.text
         if '$TR,"Reward1"$' not in t:
-            primeira, _, resto = t.partition('\n')
-            t = (primeira + '\n'
+            first, _, rest = t.partition('\n')
+            t = (first + '\n'
                  '\n$TR,"Reward1"$\n'
                  '$ID,2$CallExtStr("JukeReward",""\n'
                  '$TR,"Reward2"$\n'
                  '$ID,2$\n'
                  '$ID,-2$\n'
-                 ');\n$ID,-2$\n' + resto)
+                 ');\n$ID,-2$\n' + rest)
         i = t.index('$TR,"Reward2"$\n$ID,2$\n') + len('$TR,"Reward2"$\n$ID,2$\n')
-        fim = t.index('$ID,-2$\n);', i)
-        t = t[:fim] + linha + t[fim:]
-        self._grava(t)
+        end = t.index('$ID,-2$\n);', i)
+        t = t[:end] + line + t[end:]
+        self._write(t)
 
-def salva_hino(st):
-    """Grava um God Song como o PsmSaveSong grava: um Play() por pedaco.
+def save_song(st):
+    """Saves a God Song the way PsmSaveSong does: one Play() per piece.
 
-    `st` e a+a+b+b (deus.hino): cada pedaco vira um Play(). Devolve o nome.
+    `st` is a+a+b+b (god.song): each piece becomes a Play(). Returns the name.
     """
-    prepara()
+    prepare()
     n = 1
-    while os.path.exists(os.path.join(PASTA, 'God%d.HC' % n)):
+    while os.path.exists(os.path.join(FOLDER, 'God%d.HC' % n)):
         n += 1
-    nome = 'God%d' % n
-    pedacos = [st]
-    for la in range(1, len(st) // 2 + 1):   # acha a e b em a+a+b+b
-        a, resto = st[:la], st[2 * la:]
-        if st[la:2 * la] == a and len(resto) % 2 == 0 and \
-                resto[:len(resto) // 2] == resto[len(resto) // 2:]:
-            b = resto[:len(resto) // 2]
-            pedacos = [a, a, b, b] if b else [a, a]
+    name = 'God%d' % n
+    pieces = [st]
+    for la in range(1, len(st) // 2 + 1):   # finds a and b in a+a+b+b
+        a, rest = st[:la], st[2 * la:]
+        if st[la:2 * la] == a and len(rest) % 2 == 0 and \
+                rest[:len(rest) // 2] == rest[len(rest) // 2:]:
+            b = rest[:len(rest) // 2]
+            pieces = [a, a, b, b] if b else [a, a]
             break
-    corpo = ''.join('\tPlay("%s");\n' % p for p in pedacos)
-    texto = ('//0 no nothing\n'
-             'U0 Song()\n'
-             '{\n'
-             'Fs->task_end_cb=&SndTaskEndCB;\n'
-             'MusicSettingsRst;\n'
-             'music.tempo= 2.500;\n'
-             'music.stacatto_factor= 0.900;\n'
-             'try {\n'
-             'while (!ScanKey) {\n' + corpo +
-             '}\n'
-             '} catch\n'
-             'PutExcept;\n'
-             'Snd;\n'
-             '}\n'
-             '\n'
-             'Song;\n')
-    with open(os.path.join(PASTA, nome + '.HC'), 'w', encoding='latin1') as f:
-        f.write(texto)
-    return nome
+    body = ''.join('\tPlay("%s");\n' % p for p in pieces)
+    text = ('//0 no nothing\n'
+            'U0 Song()\n'
+            '{\n'
+            'Fs->task_end_cb=&SndTaskEndCB;\n'
+            'MusicSettingsRst;\n'
+            'music.tempo= 2.500;\n'
+            'music.stacatto_factor= 0.900;\n'
+            'try {\n'
+            'while (!ScanKey) {\n' + body +
+            '}\n'
+            '} catch\n'
+            'PutExcept;\n'
+            'Snd;\n'
+            '}\n'
+            '\n'
+            'Song;\n')
+    with open(os.path.join(FOLDER, name + '.HC'), 'w', encoding='latin1') as f:
+        f.write(text)
+    return name

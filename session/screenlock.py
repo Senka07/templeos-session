@@ -1,43 +1,44 @@
-"""Bloquear a tela: trava/trava.c com uma passagem da Biblia.
+"""Locking the screen: lock/lock.c with a Bible passage.
 
-Quem chama: o Ctrl+Alt+L do atalhos.py e o protetor.py (Lock() pelo D-Bus e o
-bloqueio por inatividade). Cada um tem o seu oraculo de Deus.
+Callers: Ctrl+Alt+L in shortcuts.py and screensaver.py (Lock() over D-Bus and
+locking after idle time). Each has its own God oracle.
 
-A reserva (a tela de login do LightDM) entra se o binario nao existir e se ele
-sair com erro, inclusive se cair com a tela ja bloqueada. Em outro gerenciador
-de login, ver TEMPLEOS_RESERVA_BLOQUEIO no sessao.conf.
+The fallback (LightDM's login screen) steps in if the binary doesn't exist
+and if it exits with an error, including if it crashes with the screen
+already locked. With another login manager, see TEMPLEOS_FALLBACK_LOCK in
+session.conf.
 """
 import os, shlex, subprocess, sys
 
-import x11, deus
+import x11, god
 
-def bloqueada():
-    """A selecao _TEMPLEOS_TRAVA tem dono enquanto o trava esta na tela."""
-    return x11.x11.XGetSelectionOwner(x11.DPY, x11.atomo('_TEMPLEOS_TRAVA')) != 0
+def is_locked():
+    """The _TEMPLEOS_LOCK selection has an owner while the locker is on screen."""
+    return x11.x11.XGetSelectionOwner(x11.DPY, x11.atom('_TEMPLEOS_LOCK')) != 0
 
-def texto_da_passagem(oraculo):
-    oraculo.esvazia()
-    oraculo.insere()
-    ref, linhas = deus.passagem(oraculo, 16)
-    # A Biblia vem em linhas de ~70 colunas: a passagem cai no meio de uma
-    # frase. Na tela de bloqueio ela comeca no versiculo da referencia.
-    versiculo = ref.rsplit(' ', 1)[-1]
-    i = next((i for i, l in enumerate(linhas) if l.startswith(versiculo + ' ')), 0)
-    return '\n'.join([ref] + linhas[i:i + 6]) + '\n'
+def passage_text(oracle):
+    oracle.clear()
+    oracle.insert()
+    ref, lines = god.passage(oracle, 16)
+    # The Bible comes in lines of ~70 columns: the passage falls in the middle
+    # of a sentence. On the lock screen it starts at the reference's verse.
+    verse = ref.rsplit(' ', 1)[-1]
+    i = next((i for i, l in enumerate(lines) if l.startswith(verse + ' ')), 0)
+    return '\n'.join([ref] + lines[i:i + 6]) + '\n'
 
-def bloqueia(oraculo, env):
-    reserva = os.environ.get('TEMPLEOS_RESERVA_BLOQUEIO') or 'dm-tool lock'
+def lock(oracle, env):
+    fallback = os.environ.get('TEMPLEOS_FALLBACK_LOCK') or 'dm-tool lock'
     cfg = os.environ.get('TEMPLEOS_CFG') or os.path.expanduser('~/.config/templeos')
-    trava = os.path.join(cfg, 'trava')
-    if not os.access(trava, os.X_OK):
-        subprocess.Popen(reserva, shell=True, start_new_session=True, env=env)
+    locker = os.path.join(cfg, 'lock')
+    if not os.access(locker, os.X_OK):
+        subprocess.Popen(fallback, shell=True, start_new_session=True, env=env)
         return
     try:
-        texto = texto_da_passagem(oraculo)
-    except Exception as e:  # sem passagem, mas nunca sem bloquear
-        print('passagem falhou:', e, file=sys.stderr)
-        texto = ''
-    p = subprocess.Popen('%s || %s' % (shlex.quote(trava), reserva), shell=True,
+        text = passage_text(oracle)
+    except Exception as e:  # no passage, but never no lock
+        print('passage failed:', e, file=sys.stderr)
+        text = ''
+    p = subprocess.Popen('%s || %s' % (shlex.quote(locker), fallback), shell=True,
                          stdin=subprocess.PIPE, start_new_session=True, env=env)
-    p.stdin.write(texto.encode('cp437', 'replace'))
+    p.stdin.write(text.encode('cp437', 'replace'))
     p.stdin.close()

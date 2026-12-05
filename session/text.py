@@ -1,97 +1,99 @@
-"""Texto do TempleOS desenhado direto dos glifos de dados/fonte8x8.json.
+"""TempleOS text drawn straight from the glyphs in data/font8x8.json.
 
-Sem FreeType no caminho: cada glifo vira uma superficie cairo de C x C
-(8x8 ampliado E vezes; E vem de escala.py, 2x em 1280x1024) por par de cores,
-guardada em cache. A tela e uma grade de celulas, como o text_base do original.
+No FreeType on the way: each glyph becomes a C x C cairo surface (8x8
+magnified E times; E comes from scale.py, 2x on 1280x1024) per color pair,
+kept in a cache. The screen is a grid of cells, like the original's text_base.
 """
 import json, os, sys, unicodedata
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import escala, paleta
+import scale, palette
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-E = escala.E
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+E = scale.E
 C = 8 * E
 
 # Kernel: BLACK BLUE GREEN CYAN RED PURPLE BROWN LTGRAY DKGRAY LTBLUE LTGREEN
-# LTCYAN LTRED LTPURPLE YELLOW WHITE. O RGB de cada uma vem da paleta aplicada
-# (paleta.py; a padrao e a gr_palette_std de Adam/Gr/GrPalette.HC).
-PALETA = paleta.atual()
+# LTCYAN LTRED LTPURPLE YELLOW WHITE. The RGB of each comes from the applied
+# palette (palette.py; the default is gr_palette_std from Adam/Gr/GrPalette.HC).
+PALETTE = palette.current()
 (BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY,
  DKGRAY, LTBLUE, LTGREEN, LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE) = range(16)
 
-GLIFOS = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8.json')))
-# Os caracteres que a CP437 nao tem (ã, Á...; ver fonte/gerar-fonte.py) entram
-# depois dos 256 originais. EXTRA leva o caractere ao indice dele em GLIFOS.
+GLYPHS = json.load(open(os.path.join(ROOT, 'data', 'font8x8.json')))
+# The characters CP437 lacks (ã, Á...; see font/make-font.py) come after the
+# original 256. EXTRA maps the character to its index in GLYPHS.
 EXTRA = {}
 try:
-    _extra = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8-extra.json')))
+    _extra = json.load(open(os.path.join(ROOT, 'data', 'font8x8-extra.json')))
 except FileNotFoundError:
     _extra = {}
-for _hexa, _v in _extra.items():
-    EXTRA[chr(int(_hexa, 16))] = chr(len(GLIFOS))
-    GLIFOS.append(_v)
+for _hex, _v in _extra.items():
+    EXTRA[chr(int(_hex, 16))] = chr(len(GLYPHS))
+    GLYPHS.append(_v)
 _cache = {}
-ao_recarregar = []   # funcoes chamadas depois que a paleta muda
+on_reload = []   # functions called after the palette changes
 
-def recarrega():
-    """Le a paleta aplicada de novo. A lista PALETA e a mesma (muda por dentro)."""
-    PALETA[:] = paleta.atual()
+def reload():
+    """Reads the applied palette again. The PALETTE list stays the same object (changed inside)."""
+    PALETTE[:] = palette.current()
     _cache.clear()
-    for f in ao_recarregar:
+    for f in on_reload:
         f()
 
-def rgb(cor):
-    h = PALETA[cor]
+def rgb(color):
+    h = PALETTE[color]
     return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
 
-def _glifo(ch, fg, bg):
-    chave = (ch, fg, bg)
-    s = _cache.get(chave)
+def _glyph(ch, fg, bg):
+    key = (ch, fg, bg)
+    s = _cache.get(key)
     if s is None:
         s = cairo.ImageSurface(cairo.FORMAT_RGB24, C, C)
         stride = s.get_stride()
         buf = s.get_data()
-        cores = [bytes.fromhex(PALETA[c])[::-1] + b'\0' for c in (bg, fg)]  # BGRx
-        v = GLIFOS[ch]
+        colors = [bytes.fromhex(PALETTE[c])[::-1] + b'\0' for c in (bg, fg)]  # BGRx
+        v = GLYPHS[ch]
         for y in range(C):
             for x in range(C):
                 o = y * stride + x * 4
-                buf[o:o + 4] = cores[(v >> (8 * (y // E) + x // E)) & 1]
+                buf[o:o + 4] = colors[(v >> (8 * (y // E) + x // E)) & 1]
         s.mark_dirty()
-        _cache[chave] = s
+        _cache[key] = s
     return s
 
-def para_glifos(s):
-    """Texto Unicode para indices de GLIFOS, um caractere por glifo.
+def to_glyphs(s):
+    """Unicode text to GLYPHS indices, one character per glyph.
 
-    A metade de cima da fonte segue a CP437 (o é e o ç estao la, mas em outro
-    numero que no Latin-1); depois vem a tabela extra. O que nao existe em
-    nenhuma das duas perde o acento, e o que nem assim existe, como emoji, sai.
+    The upper half of the font follows CP437 (é and ç are there, but at other
+    numbers than in Latin-1); after it comes the extra table. What exists in
+    neither loses its accent, and what still doesn't exist, like emoji, is
+    dropped.
     """
     r = []
     for ch in s:
         if ord(ch) < 32 or ord(ch) == 127:
             continue
-        for tentativa in (ch, unicodedata.normalize('NFKD', ch)[:1]):
-            if tentativa in EXTRA:
-                r.append(EXTRA[tentativa])
+        for attempt in (ch, unicodedata.normalize('NFKD', ch)[:1]):
+            if attempt in EXTRA:
+                r.append(EXTRA[attempt])
                 break
             try:
-                r.append(tentativa.encode('cp437').decode('latin1'))
+                r.append(attempt.encode('cp437').decode('latin1'))
                 break
             except UnicodeEncodeError:
                 pass
     return ''.join(r)
 
-def escreve(cr, col, lin, s, fg, bg):
-    """Escreve s a partir da celula (col, lin).
+def write(cr, col, row, s, fg, bg):
+    """Writes s starting at cell (col, row).
 
-    Cada caractere de s ja e o indice do glifo (ver para_glifos): assim os de
-    moldura, como o '\x02', passam direto. Indice que nao existe vira '?'.
+    Each character of s is already the glyph index (see to_glyphs): that way
+    the frame ones, like '\x02', go straight through. An index that doesn't
+    exist becomes '?'.
     """
     for i, ch in enumerate(s):
-        n = ord(ch) if ord(ch) < len(GLIFOS) else ord('?')
-        cr.set_source_surface(_glifo(n, fg, bg), (col + i) * C, lin * C)
+        n = ord(ch) if ord(ch) < len(GLYPHS) else ord('?')
+        cr.set_source_surface(_glyph(n, fg, bg), (col + i) * C, row * C)
         cr.paint()

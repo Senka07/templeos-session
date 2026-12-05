@@ -1,34 +1,36 @@
 #!/usr/bin/env python3
-"""Atalhos globais da sessao TempleOS, o PersonalMenu e os popups de Deus.
+"""Global shortcuts of the TempleOS session, the PersonalMenu and the God popups.
 
-Atalhos do sistema no original sao os CtrlAltCBSet() (Kernel/KeyDev.HC e
-outros); F6/F7 e Ctrl+M sao do editor DolDoc (Adam/DolDoc/DocPutKey.HC), que no
-TempleOS esta em toda janela -- aqui viram globais.
+The original's system shortcuts are the CtrlAltCBSet() ones (Kernel/KeyDev.HC
+and others); F6/F7 and Ctrl+M belong to the DolDoc editor
+(Adam/DolDoc/DocPutKey.HC), which in TempleOS is in every window -- here they
+become global.
 
-  Ctrl+Alt+T  terminal              Ctrl+Alt+X  fecha a janela em foco
-  Ctrl+Alt+N  proxima janela        Ctrl+Alt+M  liga/desliga o som
-  Ctrl+Alt+S  captura de tela para a area de transferencia
-  Ctrl+Alt+B  Biblia                Ctrl+Alt+A  tabela ASCII
-  Ctrl+Alt+Z  zoom (Shift diminui)
-  Ctrl+Alt+G  grade do mouse (Shift desliga)
-  (areas de trabalho: Ctrl+Alt+setas sao do proprio xfwm4; Ctrl+F1..F10 ficam
-   para o AutoComplete, ver autocomplete.py)
-  Windows     menu da janela        Ctrl+M      PersonalMenu
-  F7          God Word (digita a palavra na janela em foco)
+  Ctrl+Alt+T  terminal              Ctrl+Alt+X  closes the focused window
+  Ctrl+Alt+N  next window           Ctrl+Alt+M  sound on/off
+  Ctrl+Alt+S  screenshot to the clipboard
+  Ctrl+Alt+B  Bible                 Ctrl+Alt+A  ASCII table
+  Ctrl+Alt+Z  zoom (Shift zooms out)
+  Ctrl+Alt+G  mouse grid (Shift turns it off)
+  (workspaces: Ctrl+Alt+arrows are xfwm4's own; Ctrl+F1..F10 are left for
+   AutoComplete, see autocomplete.py)
+  Windows     window menu           Ctrl+M      PersonalMenu
+  F7          God Word (types the word into the focused window)
   Shift+F7    God Passage           F6          God Song
 
-Teclas de volume e de midia do teclado (ver midia.py): volume de 5 em 5%,
-com Shift de 1 em 1, mudo, microfone, tocar/pausar/parar/pular.
+The keyboard's volume and media keys (see media.py): volume in steps of 5%,
+with Shift in steps of 1, mute, microphone, play/pause/stop/skip.
 
-Nao implementados (nao tem equivalente util fora do TempleOS): Ctrl+Alt+C
-(break), D (depurador), F (fonte cirilica), V (VGA flush).
+Not implemented (no useful equivalent outside TempleOS): Ctrl+Alt+C (break),
+D (debugger), F (Cyrillic font), V (VGA flush).
 
-Fora do original, os atalhos de programas de config/programas.json (os mesmos
-de uma sessao XFCE comum, que la quem dispara e o xfsettingsd; uma copia em
-~/.config/templeos/ tem prioridade). Mais Windows+1..4 (area),
-Windows+Shift+1..4 (leva a janela) e Windows+W (fecha). Ficam aqui e nao no
-xfwm4 porque o Windows sozinho ja e capturado por este processo: enquanto ele
-esta apertado o teclado inteiro vem para ca, e o xfwm4 nao veria Windows+1.
+Outside the original, the program shortcuts from config/programs.json (the
+same as in a regular XFCE session, where xfsettingsd is the one firing them;
+a copy in ~/.config/templeos/ wins). Plus Windows+1..4 (workspace),
+Windows+Shift+1..4 (takes the window along) and Windows+W (close). They live
+here and not in xfwm4 because Windows alone is already grabbed by this
+process: while it's held the whole keyboard comes here, and xfwm4 would never
+see Windows+1.
 """
 import ctypes, json, os, shlex, shutil, signal, subprocess, sys, time, warnings
 import gi
@@ -38,735 +40,739 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, deus, bloqueio, psalmody, midia, escala, paleta, fontes
-from doc import Doc, trecho, link, botao, sprite
-from texto import C, RAIZ, BLUE, GREEN, RED, WHITE, LTBLUE
+import x11, god, screenlock, psalmody, media, scale, palette, fonts
+from doc import Doc, span, link, button, sprite
+from text import C, ROOT, BLUE, GREEN, RED, WHITE, LTBLUE
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
-oraculo = deus.Oraculo()
+oracle = god.Oracle()
 
-def ambiente():
+def environment():
     env = dict(os.environ)
-    env.pop('GTK_THEME', None)  # o tema TempleOS e so dos processos da sessao
-    env['TEMPLEOS_RAIZ'] = RAIZ
+    env.pop('GTK_THEME', None)  # the TempleOS theme is only for the session's processes
+    env['TEMPLEOS_ROOT'] = ROOT
     return env
 
-THUNAR = shlex.quote(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'thunar.sh'))
+THUNAR = shlex.quote(os.path.join(HERE, 'thunar.sh'))
 
-def roda(cmd):
+def run(cmd):
     cmd = cmd.replace('$TERM', TERMINAL)
     if cmd == 'thunar' or cmd.startswith('thunar '):
-        cmd = 'sh ' + THUNAR + cmd[6:]  # com o tema TempleOS-Thunar
-    subprocess.Popen(cmd, shell=True, start_new_session=True, env=ambiente())
+        cmd = 'sh ' + THUNAR + cmd[6:]  # with the TempleOS-Thunar theme
+    subprocess.Popen(cmd, shell=True, start_new_session=True, env=environment())
 
 def xdotool(*args):
-    subprocess.Popen(['xdotool', *args], env=ambiente())
+    subprocess.Popen(['xdotool', *args], env=environment())
 
-# ---------------------------------------------------------------- acoes do sistema
+# ---------------------------------------------------------------- system actions
 def terminal():
-    roda('$TERM')
+    run('$TERM')
 
-def fecha_foco():
-    j = x11.janela_ativa()
-    if j in x11.janelas_normais():
-        x11.mensagem_raiz(j, '_NET_CLOSE_WINDOW', 0, 2)
+def close_focused():
+    w = x11.active_window()
+    if w in x11.normal_windows():
+        x11.root_message(w, '_NET_CLOSE_WINDOW', 0, 2)
 
-def proxima_janela():
-    """Ctrl+Alt+N: ativa a janela de baixo da pilha, entao repetir passa por todas."""
-    js = x11.janelas_normais()
-    if len(js) > 1:
-        x11.mensagem_raiz(js[0], '_NET_ACTIVE_WINDOW', 2, 0, 0)
+def next_window():
+    """Ctrl+Alt+N: activates the bottom window of the stack, so repeating goes through all."""
+    ws = x11.normal_windows()
+    if len(ws) > 1:
+        x11.root_message(ws[0], '_NET_ACTIVE_WINDOW', 2, 0, 0)
 
-def captura():
-    raiz = Gdk.get_default_root_window()
-    pb = Gdk.pixbuf_get_from_window(raiz, 0, 0, raiz.get_width(), raiz.get_height())
+def screenshot():
+    root = Gdk.get_default_root_window()
+    pb = Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height())
     cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
     cb.set_image(pb)
     cb.store()
 
-# Com a opcao grp:alt_shift_toggle (Alt+Shift troca o layout, a do XFCE), o
-# Shift apertado depois do Alt deixa de ser Shift: vira ISO_Next_Group, troca o
-# layout e Ctrl+Alt+Shift+Z chega como Ctrl+Alt+Z. Com o Shift antes, e o Alt
-# que vira ISO_Next_Group, e chega Ctrl+Shift+Z. Por isso os atalhos com Shift
-# (zoom e grade) olham as teclas de verdade (XQueryKeymap) e desfazem a troca de
-# layout que veio de brinde.
+# With the grp:alt_shift_toggle option (Alt+Shift switches the layout, the XFCE
+# one), Shift pressed after Alt stops being Shift: it becomes ISO_Next_Group,
+# switches the layout and Ctrl+Alt+Shift+Z arrives as Ctrl+Alt+Z. With Shift
+# first, Alt is what becomes ISO_Next_Group, and Ctrl+Shift+Z arrives. That's
+# why the shortcuts with Shift (zoom and grid) look at the real keys
+# (XQueryKeymap) and undo the layout switch that came along for free.
 SHIFTS = ('Shift_L', 'Shift_R')
 ALTS = ('Alt_L', 'Alt_R', 'Meta_L')
-SINCRONAS = {}   # keycode -> tratador(tempo) dos Ctrl+Shift+tecla pegos por enquanto
+SYNCHRONOUS = {}   # keycode -> handler(time) of the Ctrl+Shift+key grabbed for now
 
-def pega_sincrona(ks, ligado, acao):
-    """Ctrl+Shift+ks enquanto ligado(), num grab sincrono: o teclado congela no
-    aperto ate decidirmos. Com o Alt fisicamente apertado o aperto e nosso;
-    sem ele, a tecla volta para a janela (o Ctrl+Shift+Z de refazer)."""
+def grab_synchronous(ks, active, action):
+    """Ctrl+Shift+ks while active(), in a synchronous grab: the keyboard freezes
+    on the press until we decide. With Alt physically held, the press is ours;
+    without it, the key goes back to the window (Ctrl+Shift+Z for redo)."""
     kc = x11.keycode(ks)
-    if not kc or kc in SINCRONAS:
+    if not kc or kc in SYNCHRONOUS:
         return
-    x11.pega_tecla(ks, x11.CTRL | x11.SHIFT, sincrono=True)
+    x11.grab_key(ks, x11.CTRL | x11.SHIFT, synchronous=True)
 
-    def trata(tempo):
-        nosso = bool(ligado() and x11.apertadas(*ALTS))
-        x11.libera_teclado(not nosso, tempo)
-        if nosso:
-            acao()
-    SINCRONAS[kc] = trata
+    def handle(time_):
+        ours = bool(active() and x11.pressed(*ALTS))
+        x11.release_keyboard(not ours, time_)
+        if ours:
+            action()
+    SYNCHRONOUS[kc] = handle
 
-def solta_sincrona(ks):
+def release_synchronous(ks):
     kc = x11.keycode(ks)
-    if kc in SINCRONAS:
-        x11.solta_tecla(kc, x11.CTRL | x11.SHIFT)
-        del SINCRONAS[kc]
+    if kc in SYNCHRONOUS:
+        x11.ungrab_key(kc, x11.CTRL | x11.SHIFT)
+        del SYNCHRONOUS[kc]
 
-def volta_layout(grupo):
-    if grupo is not None and x11.grupo_teclado() != grupo:
-        x11.trava_grupo(grupo)
+def restore_layout(group):
+    if group is not None and x11.keyboard_group() != group:
+        x11.lock_group(group)
 
-def vivo(p):
+def alive(p):
     return bool(p and p.poll() is None)
 
 # ---------------------------------------------------------------- zoom
-LUPA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lupa.py')
-lupa = {'proc': None, 'grupo': None}
+ZOOM = os.path.join(HERE, 'zoom.py')
+zoom_state = {'proc': None, 'group': None}
 
-def zoom(sinal):
-    """Ctrl+Alt+Z ('+') e Ctrl+Alt+Shift+Z ('-'), como em Adam/Gr/GrEnd.HC.
+def zoom(sign):
+    """Ctrl+Alt+Z ('+') and Ctrl+Alt+Shift+Z ('-'), as in Adam/Gr/GrEnd.HC.
 
-    O lupa.py so existe enquanto ha zoom: o primeiro '+' o abre a 2x e os
-    seguintes vao pela entrada padrao dele. Ele sai sozinho ao voltar a 1x.
+    zoom.py only exists while there is zoom: the first '+' opens it at 2x and
+    the next ones go through its standard input. It exits by itself when it
+    gets back to 1x.
     """
-    lupa['grupo'] = x11.grupo_teclado()
-    p = lupa['proc']
-    if vivo(p):
+    zoom_state['group'] = x11.keyboard_group()
+    p = zoom_state['proc']
+    if alive(p):
         try:
-            p.stdin.write(sinal.encode())
+            p.stdin.write(sign.encode())
             p.stdin.flush()
             return
         except BrokenPipeError:
             pass
-    if sinal == '+':
-        lupa['proc'] = subprocess.Popen([sys.executable, LUPA, '2'], stdin=subprocess.PIPE,
-                                        start_new_session=True, env=ambiente())
-        pega_sincrona('z', lambda: vivo(lupa['proc']), diminui_zoom)
-        GLib.timeout_add(500, vigia_lupa)
+    if sign == '+':
+        zoom_state['proc'] = subprocess.Popen([sys.executable, ZOOM, '2'], stdin=subprocess.PIPE,
+                                              start_new_session=True, env=environment())
+        grab_synchronous('z', lambda: alive(zoom_state['proc']), zoom_out)
+        GLib.timeout_add(500, watch_zoom)
 
-def diminui_zoom():
-    volta_layout(lupa['grupo'])
+def zoom_out():
+    restore_layout(zoom_state['group'])
     zoom('-')
 
 def ctrl_alt_z():
-    if x11.apertadas(*SHIFTS):
-        diminui_zoom()
+    if x11.pressed(*SHIFTS):
+        zoom_out()
     else:
         zoom('+')
 
-def vigia_lupa():
-    if vivo(lupa['proc']):
+def watch_zoom():
+    if alive(zoom_state['proc']):
         return True
-    solta_sincrona('z')
+    release_synchronous('z')
     return False
 
-# ---------------------------------------------------------------- grade
-GRADE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'grade.py')
-# GridInit (Kernel/SerialDev/Mouse.HC); os numeros sao pixels do TempleOS.
-# Igual ao PADRAO do grade.py, que nao e importado aqui para uma falta da
-# libXi la nao derrubar os atalhos todos.
-GRADE_PADRAO = dict(snap=False, show=False, coord=False, x=8.0, y=8.0,
-                    x_offset=0.0, y_offset=0.0, x_speed=1.0, y_speed=1.0)
-grade = {'proc': None, 'cfg': dict(GRADE_PADRAO), 'grupo': None, 'form': None}
-# Os campos de CGridGlbls (Kernel/KernelA.HH), na ordem e com os rotulos do
-# original. ZSpacing, ZOffset e ZSpeed ficaram de fora: o z e a roda do mouse.
-CAMPOS_GRADE = [('snap', 'Snap Grid'), ('show', 'Show Grid'), ('coord', 'Show Coordinates'),
-                ('x', 'XSpacing:'), ('y', 'YSpacing:'), ('x_offset', 'XOffset:'),
-                ('y_offset', 'YOffset:'), ('x_speed', 'XSpeed:'), ('y_speed', 'YSpeed:')]
+# ---------------------------------------------------------------- grid
+GRID = os.path.join(HERE, 'grid.py')
+# GridInit (Kernel/SerialDev/Mouse.HC); the numbers are TempleOS pixels.
+# Same as DEFAULTS in grid.py, which isn't imported here so that a missing
+# libXi there doesn't bring down all the shortcuts.
+GRID_DEFAULTS = dict(snap=False, show=False, coord=False, x=8.0, y=8.0,
+                     x_offset=0.0, y_offset=0.0, x_speed=1.0, y_speed=1.0)
+grid = {'proc': None, 'cfg': dict(GRID_DEFAULTS), 'group': None, 'form': None}
+# The fields of CGridGlbls (Kernel/KernelA.HH), in order and with the
+# original's labels. ZSpacing, ZOffset and ZSpeed were left out: z is the mouse wheel.
+GRID_FIELDS = [('snap', 'Snap Grid'), ('show', 'Show Grid'), ('coord', 'Show Coordinates'),
+               ('x', 'XSpacing:'), ('y', 'YSpacing:'), ('x_offset', 'XOffset:'),
+               ('y_offset', 'YOffset:'), ('x_speed', 'XSpeed:'), ('y_speed', 'YSpeed:')]
 
-def grade_ligada(cfg):
+def grid_on(cfg):
     return (cfg['snap'] or cfg['show'] or cfg['coord']
             or cfg['x_speed'] != 1 or cfg['y_speed'] != 1)
 
-def aplica_grade():
-    """O grade.py so existe enquanto algo da grade esta ligado; cada mudanca vai
-    como uma linha JSON pela entrada dele, e fechar a entrada o encerra."""
-    cfg = grade['cfg']
-    grade['grupo'] = x11.grupo_teclado()
-    p = grade['proc']
-    if not grade_ligada(cfg):
-        if vivo(p):
+def apply_grid():
+    """grid.py only exists while something of the grid is on; each change goes
+    as a JSON line through its input, and closing the input ends it."""
+    cfg = grid['cfg']
+    grid['group'] = x11.keyboard_group()
+    p = grid['proc']
+    if not grid_on(cfg):
+        if alive(p):
             p.stdin.close()
-        solta_sincrona('g')
+        release_synchronous('g')
         return
-    if not vivo(p):
-        grade['proc'] = subprocess.Popen([sys.executable, GRADE], stdin=subprocess.PIPE,
-                                         start_new_session=True, env=ambiente())
-        pega_sincrona('g', lambda: vivo(grade['proc']), desliga_grade)
-        GLib.timeout_add(500, vigia_grade)
-    avisa_grade(cfg)
+    if not alive(p):
+        grid['proc'] = subprocess.Popen([sys.executable, GRID], stdin=subprocess.PIPE,
+                                        start_new_session=True, env=environment())
+        grab_synchronous('g', lambda: alive(grid['proc']), grid_off)
+        GLib.timeout_add(500, watch_grid)
+    tell_grid(cfg)
 
-def avisa_grade(dados):
-    p = grade['proc']
-    if vivo(p):
+def tell_grid(data):
+    p = grid['proc']
+    if alive(p):
         try:
-            p.stdin.write((json.dumps(dados) + '\n').encode())
+            p.stdin.write((json.dumps(data) + '\n').encode())
             p.stdin.flush()
-        except (BrokenPipeError, ValueError):   # ValueError: a entrada ja foi fechada
+        except (BrokenPipeError, ValueError):   # ValueError: the input was already closed
             pass
 
-def vigia_grade():
-    if vivo(grade['proc']):
+def watch_grid():
+    if alive(grid['proc']):
         return True
-    solta_sincrona('g')
+    release_synchronous('g')
     return False
 
-def desliga_grade():
-    """Ctrl+Alt+Shift+G: WinGrid(OFF), que chama GridInit."""
-    volta_layout(grade['grupo'])
-    if grade['form']:
-        grade['form'].destroy()
-    grade['cfg'] = dict(GRADE_PADRAO)
-    aplica_grade()
+def grid_off():
+    """Ctrl+Alt+Shift+G: WinGrid(OFF), which calls GridInit."""
+    restore_layout(grid['group'])
+    if grid['form']:
+        grid['form'].destroy()
+    grid['cfg'] = dict(GRID_DEFAULTS)
+    apply_grid()
 
 def ctrl_alt_g():
-    if x11.apertadas(*SHIFTS):
-        desliga_grade()
-    elif grade['form']:
-        grade['form'].present()
+    if x11.pressed(*SHIFTS):
+        grid_off()
+    elif grid['form']:
+        grid['form'].present()
     else:
-        grade['form'] = FormGrade()
-        grade['form'].show_all()
-        avisa_grade({'formulario': grade['form'].get_window().get_xid()})
+        grid['form'] = GridForm()
+        grid['form'].show_all()
+        tell_grid({'form': grid['form'].get_window().get_xid()})
 
-class FormGrade(Doc):
-    """O PopUpForm(&ms_grid) de WinGrid(ON): Esc grava e Shift+Esc desiste,
-    como todo formulario DolDoc (DocForm em Adam/DolDoc/DocForm.HC).
+class GridForm(Doc):
+    """The PopUpForm(&ms_grid) of WinGrid(ON): Esc saves and Shift+Esc gives
+    up, like every DolDoc form (DocForm in Adam/DolDoc/DocForm.HC).
 
-    Setas, Tab ou clique escolhem o campo; espaco ou clique marcam a caixa;
-    nos numeros, a primeira tecla apaga o valor e comeca um novo.
+    Arrows, Tab or a click pick the field; space or a click tick the box; in
+    numbers, the first key erases the value and starts a new one.
     """
     def __init__(self):
-        self.valores = dict(grade['cfg'])
-        self.foco = 0
-        self.editando = None        # texto do numero sendo digitado
-        super().__init__('Grid', 28, len(CAMPOS_GRADE) + 7)
-        self.ao_enter = self.grava
-        self.ao_fechar = self.fechou
-        self.monta()
+        self.values = dict(grid['cfg'])
+        self.focus = 0
+        self.editing = None        # text of the number being typed
+        super().__init__('Grid', 28, len(GRID_FIELDS) + 7)
+        self.on_enter = self.save
+        self.on_close = self.closed
+        self.build()
 
-    def monta(self):
-        linhas = [[]]
-        for i, (chave, rotulo) in enumerate(CAMPOS_GRADE):
-            v = self.valores[chave]
+    def build(self):
+        lines = [[]]
+        for i, (key, label) in enumerate(GRID_FIELDS):
+            v = self.values[key]
             if isinstance(v, bool):
-                t = ('[X] ' if v else '[ ] ') + rotulo
-            elif i == self.foco and self.editando is not None:
-                t = '%s%s_' % (rotulo, self.editando)
+                t = ('[X] ' if v else '[ ] ') + label
+            elif i == self.focus and self.editing is not None:
+                t = '%s%s_' % (label, self.editing)
             else:
-                t = '%s%6.3f' % (rotulo, v)
-            fg, bg = (WHITE, BLUE) if i == self.foco else (BLUE, WHITE)
-            linhas.append([trecho(' '), trecho(t, fg, lambda i=i: self.clica(i), bg)])
-        linhas += [[], [], [trecho('  '), botao('OKAY', self.grava), trecho('  '),
-                            botao('CANCEL', self.destroy)], [],
-                   [trecho(' Esc:Save  Shift+Esc:Cancel', LTBLUE)]]
-        self.conteudo = linhas
+                t = '%s%6.3f' % (label, v)
+            fg, bg = (WHITE, BLUE) if i == self.focus else (BLUE, WHITE)
+            lines.append([span(' '), span(t, fg, lambda i=i: self.clicked(i), bg)])
+        lines += [[], [], [span('  '), button('OKAY', self.save), span('  '),
+                           button('CANCEL', self.destroy)], [],
+                  [span(' Esc:Save  Shift+Esc:Cancel', LTBLUE)]]
+        self.content = lines
         self.queue_draw()
 
-    def fechou(self):
-        grade['form'] = None
-        avisa_grade({'formulario': False})
+    def closed(self):
+        grid['form'] = None
+        tell_grid({'form': False})
 
-    def fecha_numero(self):
-        if self.editando is None:
+    def end_number(self):
+        if self.editing is None:
             return
-        chave = CAMPOS_GRADE[self.foco][0]
+        key = GRID_FIELDS[self.focus][0]
         try:
-            self.valores[chave] = float(self.editando)
+            self.values[key] = float(self.editing)
         except ValueError:
-            pass                    # nao era numero: fica o valor de antes
-        self.editando = None
+            pass                    # wasn't a number: the old value stays
+        self.editing = None
 
-    def vai(self, i):
-        self.fecha_numero()
-        self.foco = i % len(CAMPOS_GRADE)
-        self.monta()
+    def go(self, i):
+        self.end_number()
+        self.focus = i % len(GRID_FIELDS)
+        self.build()
 
-    def clica(self, i):
-        if i == self.foco and isinstance(self.valores[CAMPOS_GRADE[i][0]], bool):
-            self.marca()
+    def clicked(self, i):
+        if i == self.focus and isinstance(self.values[GRID_FIELDS[i][0]], bool):
+            self.toggle()
         else:
-            self.vai(i)
+            self.go(i)
 
-    def marca(self):
-        chave = CAMPOS_GRADE[self.foco][0]
-        if isinstance(self.valores[chave], bool):
-            self.valores[chave] = not self.valores[chave]
-            self.monta()
+    def toggle(self):
+        key = GRID_FIELDS[self.focus][0]
+        if isinstance(self.values[key], bool):
+            self.values[key] = not self.values[key]
+            self.build()
 
-    def grava(self):
-        self.fecha_numero()
-        v = self.valores
-        # grade de 0 seria um laco sem fim no desenho; velocidade 0 prende o mouse
+    def save(self):
+        self.end_number()
+        v = self.values
+        # a grid of 0 would be an endless loop in the drawing; speed 0 traps the mouse
         for k in ('x', 'y'):
             v[k] = min(max(v[k], 1.0), 4096.0)
         for k in ('x_speed', 'y_speed'):
             v[k] = min(max(v[k], 0.1), 10.0)
-        grade['cfg'] = dict(v)
-        aplica_grade()
+        grid['cfg'] = dict(v)
+        apply_grid()
         self.destroy()
 
-    def tecla(self, _w, ev):
+    def key(self, _w, ev):
         k, shift = ev.keyval, bool(ev.state & Gdk.ModifierType.SHIFT_MASK)
-        chave = CAMPOS_GRADE[self.foco][0]
-        numerico = not isinstance(self.valores[chave], bool)
+        key = GRID_FIELDS[self.focus][0]
+        numeric = not isinstance(self.values[key], bool)
         if k == Gdk.KEY_Escape:
-            self.destroy() if shift else self.grava()
+            self.destroy() if shift else self.save()
         elif k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
-            self.grava()
+            self.save()
         elif k in (Gdk.KEY_Up, Gdk.KEY_ISO_Left_Tab) or (k == Gdk.KEY_Tab and shift):
-            self.vai(self.foco - 1)
+            self.go(self.focus - 1)
         elif k in (Gdk.KEY_Down, Gdk.KEY_Tab):
-            self.vai(self.foco + 1)
-        elif k == Gdk.KEY_space and not numerico:
-            self.marca()
-        elif numerico and k == Gdk.KEY_BackSpace:
-            texto = self.editando if self.editando is not None else '%.3f' % self.valores[chave]
-            self.editando = texto[:-1]
-            self.monta()
-        elif numerico and chr(Gdk.keyval_to_unicode(k) or 1) in '0123456789.-':
-            self.editando = (self.editando or '') + chr(Gdk.keyval_to_unicode(k))
-            self.monta()
+            self.go(self.focus + 1)
+        elif k == Gdk.KEY_space and not numeric:
+            self.toggle()
+        elif numeric and k == Gdk.KEY_BackSpace:
+            text = self.editing if self.editing is not None else '%.3f' % self.values[key]
+            self.editing = text[:-1]
+            self.build()
+        elif numeric and chr(Gdk.keyval_to_unicode(k) or 1) in '0123456789.-':
+            self.editing = (self.editing or '') + chr(Gdk.keyval_to_unicode(k))
+            self.build()
         return True
 
-def biblia():
-    # +292: comeca no Velho Testamento, depois do cabecalho do Project Gutenberg.
-    # O texto vem quebrado em ~70 colunas e o terminal tem menos: o fmt junta os
-    # versiculos de novo na largura da janela, senao o less corta as palavras.
-    roda("$TERM -T Bible sh -c 'tail -n +292 \"$1\" | fmt -w $(tput cols) | less' sh '%s'"
-         % os.path.join(RAIZ, 'dados', 'Bible.TXT'))
+def bible():
+    # +292: starts at the Old Testament, after the Project Gutenberg header.
+    # The text comes wrapped at ~70 columns and the terminal has fewer: fmt
+    # joins the verses again at the window's width, otherwise less cuts the words.
+    run("$TERM -T Bible sh -c 'tail -n +292 \"$1\" | fmt -w $(tput cols) | less' sh '%s'"
+        % os.path.join(ROOT, 'data', 'Bible.TXT'))
 
-def menu_da_janela():
-    xdotool('key', '--clearmodifiers', 'alt+space')  # popup_menu_key padrao do xfwm4
+def window_menu():
+    xdotool('key', '--clearmodifiers', 'alt+space')  # xfwm4's default popup_menu_key
 
-def vai_para_area(n):
-    x11.mensagem_raiz(x11.RAIZ, '_NET_CURRENT_DESKTOP', n, 0)
+def go_to_workspace(n):
+    x11.root_message(x11.ROOT, '_NET_CURRENT_DESKTOP', n, 0)
 
-def leva_para_area(n):
-    j = x11.janela_ativa()
-    if j in x11.janelas_normais():
-        x11.mensagem_raiz(j, '_NET_WM_DESKTOP', n, 2)
-        vai_para_area(n)
-        # o xfwm4 da o foco ao fundo ao trocar de area; a janela levada continua
-        # em foco, como no Ctrl+Alt+End do proprio xfwm4
-        x11.mensagem_raiz(j, '_NET_ACTIVE_WINDOW', 2, 0, 0)
+def take_to_workspace(n):
+    w = x11.active_window()
+    if w in x11.normal_windows():
+        x11.root_message(w, '_NET_WM_DESKTOP', n, 2)
+        go_to_workspace(n)
+        # xfwm4 gives focus to the background when switching workspaces; the
+        # window taken along stays focused, as with xfwm4's own Ctrl+Alt+End
+        x11.root_message(w, '_NET_ACTIVE_WINDOW', 2, 0, 0)
 
-def config(nome):
-    """Arquivo de config/: a copia em ~/.config/templeos/ tem prioridade."""
-    p = os.path.join(os.environ.get('TEMPLEOS_CFG', ''), nome)
-    return p if os.path.isfile(p) else os.path.join(RAIZ, 'sessao', 'config', nome)
+def config(name):
+    """A file from config/: the copy in ~/.config/templeos/ wins."""
+    p = os.path.join(os.environ.get('TEMPLEOS_CFG', ''), name)
+    return p if os.path.isfile(p) else os.path.join(ROOT, 'session', 'config', name)
 
 MODS = {'ctrl': x11.CTRL, 'alt': x11.ALT, 'shift': x11.SHIFT, 'super': x11.SUPER}
 
-def le_programas():
-    """config/programas.json: "Ctrl+Alt+F": "thunar" -> {('f', CTRL|ALT): 'thunar'}.
+def read_programs():
+    """config/programs.json: "Ctrl+Alt+F": "thunar" -> {('f', CTRL|ALT): 'thunar'}.
 
-    O Ctrl+Alt+Delete e o Log Out daqui (nao ha xfce4-session) e o Ctrl+Alt+L
-    e o bloqueia(), logo abaixo.
+    Ctrl+Alt+Delete is the Log Out from here (there's no xfce4-session) and
+    Ctrl+Alt+L is lock(), right below.
     """
     progs = {}
-    for tecla, cmd in json.load(open(config('programas.json'))).items():
-        if tecla.startswith('_'):
+    for key, cmd in json.load(open(config('programs.json'))).items():
+        if key.startswith('_'):
             continue
-        *mods, ks = tecla.split('+')
+        *mods, ks = key.split('+')
         try:
             m = sum(MODS[x.lower()] for x in mods)
         except KeyError:
-            print('programas.json: modificador desconhecido em', tecla, file=sys.stderr)
+            print('programs.json: unknown modifier in', key, file=sys.stderr)
             continue
         progs[(ks.lower() if len(ks) == 1 else ks, m)] = cmd
     return progs
 
-def existe(cmd):
-    """O programa do comando esta instalado? ($TERM sempre esta.)"""
+def installed(cmd):
+    """Is the command's program installed? ($TERM always is.)"""
     try:
         prog = shlex.split(cmd)[0]
     except (ValueError, IndexError):
         return False
     return prog == '$TERM' or shutil.which(os.path.expanduser(prog)) is not None
 
-def bloqueia():
-    """Ctrl+Alt+L: ver bloqueio.py (o protetor.py tambem bloqueia)."""
-    bloqueio.bloqueia(oraculo, ambiente())
+def lock():
+    """Ctrl+Alt+L: see screenlock.py (screensaver.py also locks)."""
+    screenlock.lock(oracle, environment())
 
-def sair():
-    def confirma():
-        # Nao o getppid(): reiniciado com a sessao no ar, este processo tem outro pai
+def log_out():
+    def confirm():
+        # Not getppid(): restarted with the session running, this process has another parent
         os.kill(int(os.environ.get('TEMPLEOS_WM_PID') or os.getppid()), signal.SIGTERM)
     d = Doc('Log Out', 24, 7, [
-        [], [trecho('  Log out of TempleOS?')], [], [],
-        [trecho('   '), botao('YES', confirma), trecho('  '), botao('NO', lambda: d.destroy())],
+        [], [span('  Log out of TempleOS?')], [], [],
+        [span('   '), button('YES', confirm), span('  '), button('NO', lambda: d.destroy())],
     ])
-    d.ao_enter = confirma
+    d.on_enter = confirm
     d.show_all()
 
-# ---------------------------------------------------------------- Deus
+# ---------------------------------------------------------------- God
 def latch():
-    """F7 apertado: guarda os bits do instante, como o GodBitsIns(KbdMsEvtTime)."""
-    oraculo.esvazia()
-    oraculo.insere()
+    """F7 pressed: keeps the bits of the instant, like GodBitsIns(KbdMsEvtTime)."""
+    oracle.clear()
+    oracle.insert()
 
-def palavra():
-    # So digita ao soltar o F7: enquanto ele esta apertado o teclado esta
-    # capturado por este processo e as primeiras letras viriam para ca.
-    if oraculo.tem(17):
-        xdotool('type', '--clearmodifiers', '--delay', '12', '--', deus.palavra(oraculo) + ' ')
+def god_word():
+    # Only types when F7 is released: while it's held the keyboard is grabbed
+    # by this process and the first letters would come here.
+    if oracle.has(17):
+        xdotool('type', '--clearmodifiers', '--delay', '12', '--', god.word(oracle) + ' ')
 
-def passagem():
-    oraculo.esvazia()
-    oraculo.insere()
-    ref, linhas = deus.passagem(oraculo)
-    largura = max([len(ref)] + [len(l) for l in linhas]) + 2
-    Doc('God Passage', largura, len(linhas) + 3,
-        [[trecho(' ' + ref, RED)], []] + [[trecho(' ' + l)] for l in linhas]).show_all()
+def god_passage():
+    oracle.clear()
+    oracle.insert()
+    ref, lines = god.passage(oracle)
+    width = max([len(ref)] + [len(l) for l in lines]) + 2
+    Doc('God Passage', width, len(lines) + 3,
+        [[span(' ' + ref, RED)], []] + [[span(' ' + l)] for l in lines]).show_all()
 
-def hino():
-    """GodSong: o dialogo do GodPick (Timer, Latch, OKAY) pede bits ate o hino fechar."""
-    gerador = deus.hino(oraculo)
-    estado = {'latch': 0, 'vivo': True}
-    linhas = [
+def god_song():
+    """GodSong: GodPick's dialog (Timer, Latch, OKAY) asks for bits until the song is complete."""
+    gen = god.song(oracle)
+    state = {'latch': 0, 'alive': True}
+    lines = [
         [],
-        [trecho(' Press '), trecho('OKAY', GREEN), trecho(' to generate')],
-        [trecho(' a random num from a timer.')],
+        [span(' Press '), span('OKAY', GREEN), span(' to generate')],
+        [span(' a random num from a timer.')],
         [],
-        [trecho(' Timer:'), trecho('')],
-        [trecho(' Latch:'), trecho('')],
+        [span(' Timer:'), span('')],
+        [span(' Latch:'), span('')],
         [], [],
-        [trecho('           '), botao('OKAY', lambda: okay())],
+        [span('           '), button('OKAY', lambda: okay())],
         [], [],
-        [trecho(' The Holy Spirit can puppet you.')],
+        [span(' The Holy Spirit can puppet you.')],
     ]
-    d = Doc('God Song', 34, 13, linhas)
+    d = Doc('God Song', 34, 13, lines)
 
-    def atualiza():
-        if not estado['vivo']:
+    def update():
+        if not state['alive']:
             return False
-        linhas[4][1]['t'] = '%X' % oraculo.relogio()
-        linhas[5][1]['t'] = '%X' % estado['latch']
+        lines[4][1]['t'] = '%X' % oracle.clock()
+        lines[5][1]['t'] = '%X' % state['latch']
         d.queue_draw()
         return True
 
     def okay():
-        estado['latch'] = oraculo.relogio()
-        oraculo.insere(estado['latch'])
+        state['latch'] = oracle.clock()
+        oracle.insert(state['latch'])
         try:
-            next(gerador)
-        except StopIteration as fim:
+            next(gen)
+        except StopIteration as end:
             d.destroy()
-            mostra_hino(fim.value)
+            show_song(end.value)
 
-    def fechou():
-        estado['vivo'] = False
-    d.ao_enter = okay
-    d.ao_fechar = fechou
-    next(gerador)  # roda ate o primeiro pedido de bits
-    GLib.timeout_add(33, atualiza)
+    def closed():
+        state['alive'] = False
+    d.on_enter = okay
+    d.on_close = closed
+    next(gen)  # runs until the first request for bits
+    GLib.timeout_add(33, update)
     d.show_all()
 
-def mostra_hino(st):
-    pedacos = [st[i:i + 60] for i in range(0, len(st), 60)]
-    salvar = link('<Save>', lambda: salva())
-    d = Doc('God Song', 64, len(pedacos) + 4,
-            [[], [trecho(' '), link('<Song>', lambda: deus.toca(st)), trecho('  '), salvar], []] +
-            [[trecho(' ' + p, GREEN)] for p in pedacos])
+def show_song(st):
+    pieces = [st[i:i + 60] for i in range(0, len(st), 60)]
+    save_link = link('<Save>', lambda: save())
+    d = Doc('God Song', 64, len(pieces) + 4,
+            [[], [span(' '), link('<Song>', lambda: god.play(st)), span('  '), save_link], []] +
+            [[span(' ' + p, GREEN)] for p in pieces])
 
-    def salva():
-        """Vai para a pasta do JukeBox como uma cancao do Psalmody."""
-        if salvar['acao'] is None:
+    def save():
+        """Goes to the JukeBox folder as a Psalmody song."""
+        if save_link['action'] is None:
             return
         try:
-            nome = psalmody.salva_hino(st)
+            name = psalmody.save_song(st)
         except OSError as e:
-            salvar.update(t='<Save failed: %s>' % e.strerror)
+            save_link.update(t='<Save failed: %s>' % e.strerror)
             d.queue_draw()
             return
-        salvar.update(t='Saved as %s' % nome, fg=BLUE, sub=False, acao=None)
+        save_link.update(t='Saved as %s' % name, fg=BLUE, underline=False, action=None)
         d.queue_draw()
-    d.ao_enter = lambda: deus.toca(st)
+    d.on_enter = lambda: god.play(st)
     d.show_all()
-    deus.toca(st)
+    god.play(st)
 
 def jukebox():
-    # Processo proprio, como o leitor; uma instancia so (Gtk.Application)
-    roda('python3 %s' % shlex.quote(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'jukebox.py')))
+    # A process of its own, like the reader; a single instance (Gtk.Application)
+    run('python3 %s' % shlex.quote(os.path.join(HERE, 'jukebox.py')))
 
-def ascii():
-    linhas = [[], [trecho('     ' + ' '.join('%X' % c for c in range(16)))], []]
+def ascii_table():
+    lines = [[], [span('     ' + ' '.join('%X' % c for c in range(16)))], []]
     for r in range(16):
-        linhas.append([trecho(' %X_  ' % r, RED),
-                       trecho(' '.join(chr(r * 16 + c) for c in range(16)))])
-    Doc('ASCII', 38, 20, linhas).show_all()
+        lines.append([span(' %X_  ' % r, RED),
+                      span(' '.join(chr(r * 16 + c) for c in range(16)))])
+    Doc('ASCII', 38, 20, lines).show_all()
 
-def ajuda():
-    # Processo proprio: um documento que derrube o leitor nao leva os atalhos junto
-    roda('python3 %s' % shlex.quote(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'leitor.py')))
+def help_reader():
+    # A process of its own: a document that crashes the reader doesn't take the shortcuts along
+    run('python3 %s' % shlex.quote(os.path.join(HERE, 'reader.py')))
 
-ACOES = dict(ajuda=ajuda, hino=hino, jukebox=jukebox, passagem=passagem, ascii=ascii, biblia=biblia, sair=sair)
+ACTIONS = dict(help=help_reader, godsong=god_song, jukebox=jukebox, passage=god_passage,
+               ascii=ascii_table, bible=bible, logout=log_out)
 
 # ---------------------------------------------------------------- PersonalMenu
 class PersonalMenu(Doc):
-    # Sprites na metade da escala do texto (1x a 2x, como no original; 2x a
-    # 4x...). A celula de 9 caracteres e a do rotulo mais longo; 4 colunas dao
-    # 40 caracteres de moldura, meia tela do original.
-    COLS, CEL = 4, 9 * C
-    SPRITE = max(1, escala.E // 2)
+    # Sprites at half the text scale (1x at 2x, like the original; 2x at
+    # 4x...). The 9-character cell is the longest label's; 4 columns give 40
+    # characters of frame, half the original's screen.
+    COLS, CELL = 4, 9 * C
+    SPRITE = max(1, scale.E // 2)
 
     def __init__(self, cfg):
         super().__init__('PersonalMenu', 41, 10, x=0, y=C)
-        self.connect('delete-event', lambda *_: self.hide() or True)  # [X] so esconde
+        self.connect('delete-event', lambda *_: self.hide() or True)  # [X] only hides
         y = C
-        cab = cfg.get('cabecalho')
-        if cab:
-            pb = sprite(os.path.join(RAIZ, 'dados', 'menu', cab['sprite']), self.SPRITE)
-            x0 = (self.COLS * self.CEL + 2 * C - pb.get_width()) // 2
-            self.sprites.append((x0, y, pb, lambda c=cab['cmd']: roda(c)))
+        head = cfg.get('header')
+        if head:
+            pb = sprite(os.path.join(ROOT, 'data', 'menu', head['sprite']), self.SPRITE)
+            x0 = (self.COLS * self.CELL + 2 * C - pb.get_width()) // 2
+            self.sprites.append((x0, y, pb, lambda c=head['cmd']: run(c)))
             y += pb.get_height() + C
-        # apps que nao estao instalados nao entram no menu
-        itens = [it for it in cfg['icones'] if 'cmd' not in it or existe(it['cmd'])]
-        rotulos = []
-        for i in range(0, len(itens), self.COLS):
-            fileira = itens[i:i + self.COLS]
-            pbs = [sprite(os.path.join(RAIZ, 'dados', 'menu', it['sprite']), self.SPRITE)
-                   for it in fileira]
-            alto = max(pb.get_height() for pb in pbs)
-            for k, (it, pb) in enumerate(zip(fileira, pbs)):
-                acao = (lambda c=it['cmd']: roda(c)) if 'cmd' in it else ACOES[it['acao']]
-                x = C + k * self.CEL + (self.CEL - pb.get_width()) // 2
-                self.sprites.append((x, y + alto - pb.get_height(), pb, acao))
-                col = 1 + k * self.CEL // C + (self.CEL // C - len(it['rotulo'])) // 2
-                rotulos.append(((y + alto) // C + 1, col, it['rotulo'], acao))
-            y += alto + 3 * C
+        # apps that aren't installed don't go in the menu
+        items = [it for it in cfg['icons'] if 'cmd' not in it or installed(it['cmd'])]
+        labels = []
+        for i in range(0, len(items), self.COLS):
+            row_items = items[i:i + self.COLS]
+            pbs = [sprite(os.path.join(ROOT, 'data', 'menu', it['sprite']), self.SPRITE)
+                   for it in row_items]
+            tall = max(pb.get_height() for pb in pbs)
+            for k, (it, pb) in enumerate(zip(row_items, pbs)):
+                action = (lambda c=it['cmd']: run(c)) if 'cmd' in it else ACTIONS[it['action']]
+                x = C + k * self.CELL + (self.CELL - pb.get_width()) // 2
+                self.sprites.append((x, y + tall - pb.get_height(), pb, action))
+                col = 1 + k * self.CELL // C + (self.CELL // C - len(it['label'])) // 2
+                labels.append(((y + tall) // C + 1, col, it['label'], action))
+            y += tall + 3 * C
         n = y // C + 1
-        largura = self.COLS * self.CEL // C + 2
-        fileiras, atual = [], [trecho(' ')]
-        for l in cfg.get('links', []):  # quebra a linha de links na largura da janela
-            if sum(len(p['t']) for p in atual) + len(l['rotulo']) > largura - 1:
-                fileiras.append(atual); atual = [trecho(' ')]
-            atual += [link(l['rotulo'], ACOES[l['acao']]), trecho('  ')]
-        fileiras.append(atual)
-        self.conteudo = [[] for _ in range(n)] + fileiras
-        for lin, col, texto, acao in rotulos:
-            self._poe(lin, col, trecho(texto, BLUE, acao))
-        self.set_default_size(largura * C, (len(self.conteudo) + 1) * C)
+        width = self.COLS * self.CELL // C + 2
+        link_rows, current = [], [span(' ')]
+        for l in cfg.get('links', []):  # wraps the link line at the window's width
+            if sum(len(p['t']) for p in current) + len(l['label']) > width - 1:
+                link_rows.append(current); current = [span(' ')]
+            current += [link(l['label'], ACTIONS[l['action']]), span('  ')]
+        link_rows.append(current)
+        self.content = [[] for _ in range(n)] + link_rows
+        for row, col, text, action in labels:
+            self._put(row, col, span(text, BLUE, action))
+        self.set_default_size(width * C, (len(self.content) + 1) * C)
 
-    def _poe(self, lin, col, p):
-        """Trechos de uma linha sao sequenciais: completa com espacos ate a coluna."""
-        atual = sum(len(q['t']) for q in self.conteudo[lin])
-        if col > atual:
-            self.conteudo[lin].append(trecho(' ' * (col - atual)))
-        self.conteudo[lin].append(p)
+    def _put(self, row, col, p):
+        """Spans of a line are sequential: pad with spaces up to the column."""
+        now = sum(len(q['t']) for q in self.content[row])
+        if col > now:
+            self.content[row].append(span(' ' * (col - now)))
+        self.content[row].append(p)
 
-    def tecla(self, w, ev):
-        if ev.keyval == Gdk.KEY_Escape:  # Esc so esconde: o menu vive a sessao inteira
+    def key(self, w, ev):
+        if ev.keyval == Gdk.KEY_Escape:  # Esc only hides: the menu lives the whole session
             self.hide()
             return True
-        return super().tecla(w, ev)
+        return super().key(w, ev)
 
-    def alterna(self):
-        # is_active() nao serve: durante a captura do Ctrl+M o X tira o foco da
-        # janela (FocusOut NotifyGrab). Quem sabe a janela ativa e o WM.
-        ativa = self.get_visible() and self.get_window() and \
-            x11.janela_ativa() == self.get_window().get_xid()
-        if ativa:
+    def toggle(self):
+        # is_active() won't do: during the Ctrl+M grab X takes the focus away
+        # from the window (FocusOut NotifyGrab). The WM is who knows the active window.
+        active = self.get_visible() and self.get_window() and \
+            x11.active_window() == self.get_window().get_xid()
+        if active:
             self.hide()
         else:
-            # esconder e mostrar de novo traz o menu para a area de trabalho
-            # atual, em vez de o WM pular para a area onde ele estava
+            # hiding and showing again brings the menu to the current
+            # workspace, instead of the WM jumping to the one where it was
             self.hide()
             self.show_all()
             self.present_with_time(Gdk.CURRENT_TIME)
 
-# ---------------------------------------------------------------- arranjo inicial
-def celula_term():
-    """(largura, altura) da celula do kitty com a fonte aplicada (fontes.py):
-    12x13 com a Temple Std a 12 px. Medida a cada arranjo, porque muda ao vivo."""
-    return fontes.celula(fontes.aplicada()['terminal'])
-MENU_LARGURA = 40 * C # moldura do PersonalMenu (4 x 9 caracteres + bordas)
+# ---------------------------------------------------------------- initial arrangement
+def term_cell():
+    """(width, height) of a kitty cell with the applied font (fonts.py): 12x13
+    with Temple Std at 12 px. Measured at every arrangement, because it changes live."""
+    return fonts.cell(fonts.applied()['terminal'])
+MENU_WIDTH = 40 * C # the PersonalMenu frame (4 x 9 characters + borders)
 
-def arranjo_inicial(menu):
-    """Calcula pela tela, nao por numeros fixos, para servir em qualquer resolucao.
+def initial_arrangement(menu):
+    """Computed from the screen, not from fixed numbers, so it works at any resolution.
 
-    Cabendo menu e um terminal de 40 colunas lado a lado: menu na esquerda e
-    terminal no resto. Senao o terminal ocupa a largura toda e o menu fica
-    escondido (Ctrl+M). O terminal desce ate 3/4 da tela; o quarto de baixo
-    fica para o monitor de tarefas do fundo.
+    If the menu and a 40-column terminal fit side by side: menu on the left
+    and the terminal in the rest. Otherwise the terminal takes the whole width
+    and the menu stays hidden (Ctrl+M). The terminal goes down to 3/4 of the
+    screen; the bottom quarter is for the background's task monitor.
     """
-    lado, x, cols, linhas = geometria(*tamanho_tela())
-    com_menu = os.environ.get('TEMPLEOS_MENU_INICIAL', '1') != '0'
-    if lado and com_menu:
+    side, x, cols, rows = geometry(*screen_size())
+    with_menu = os.environ.get('TEMPLEOS_START_MENU', '1') != '0'
+    if side and with_menu:
         menu.show_all()
-    env = ambiente()
-    env['TEMPLEOS_BOAS_VINDAS'] = '1'  # o zshrc mostra o fastfetch so neste
+    env = environment()
+    env['TEMPLEOS_WELCOME'] = '1'  # the zshrc shows fastfetch only in this one
     cmd = ('%s --position %dx%d -o initial_window_width=%dc -o initial_window_height=%dc'
-           % (TERMINAL, x + C, 2 * C, cols, linhas))
+           % (TERMINAL, x + C, 2 * C, cols, rows))
     p = subprocess.Popen(cmd, shell=True, start_new_session=True, env=env)
-    return dict(pid=p.pid, cols=cols, linhas=linhas, com_menu=com_menu, escondido=not lado)
+    return dict(pid=p.pid, cols=cols, rows=rows, with_menu=with_menu, hidden=not side)
 
-def tamanho_tela():
-    # O XScreen, que o RandR atualiza na hora; a janela raiz do GDK so muda
-    # depois (ver o mesmo comentario no fundo.py)
+def screen_size():
+    # The XScreen, which RandR updates right away; GDK's root window only
+    # changes later (see the same comment in background.py)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         t = Gdk.Screen.get_default()
         return t.get_width(), t.get_height()
 
-def geometria(w, h):
-    cw, ch = celula_term()
-    lado = w - MENU_LARGURA >= 40 * cw + 2 * C
-    x = MENU_LARGURA if lado else 0
+def geometry(w, h):
+    cw, ch = term_cell()
+    side = w - MENU_WIDTH >= 40 * cw + 2 * C
+    x = MENU_WIDTH if side else 0
     cols = max(20, (w - x - 2 * C) // cw)
-    linhas = max(10, (h * 3 // 4 - 3 * C) // ch)
-    return lado, x, cols, linhas
+    rows = max(10, (h * 3 // 4 - 3 * C) // ch)
+    return side, x, cols, rows
 
-def desce_janelas():
-    """Depois de trocar a escala ao vivo: a moldura das janelas abertas muda de
-    tamanho e o xfwm4 mantem o cliente onde estava, entao uma barra de titulo
-    maior sobe para baixo da linha de status. Desce so essas, ate logo abaixo
-    do status (C, a altura dele nesta escala)."""
-    tela = Gdk.Display.get_default()
-    for j in x11.janelas_normais():
-        borda = x11.propriedade(j, '_NET_FRAME_EXTENTS')   # esq, dir, cima, baixo
-        if len(borda) != 4:
+def lower_windows():
+    """After changing the scale live: the frame of open windows changes size
+    and xfwm4 keeps the client where it was, so a bigger title bar goes up
+    under the status line. Lowers only those, to right below the status line
+    (C, its height at this scale)."""
+    display = Gdk.Display.get_default()
+    for w in x11.normal_windows():
+        border = x11.get_property(w, '_NET_FRAME_EXTENTS')   # left, right, top, bottom
+        if len(border) != 4:
             continue
-        g = GdkX11.X11Window.foreign_new_for_display(tela, j)
+        g = GdkX11.X11Window.foreign_new_for_display(display, w)
         _, x, y = g.get_origin()
-        if y - borda[2] < C:
-            # gravidade estatica (10), so x e y: as coordenadas sao do cliente
-            x11.mensagem_raiz(j, '_NET_MOVERESIZE_WINDOW', 10 | 0x3 << 8 | 2 << 12,
-                              x, C + borda[2], 0, 0)
+        if y - border[2] < C:
+            # static gravity (10), only x and y: the coordinates are the client's
+            x11.root_message(w, '_NET_MOVERESIZE_WINDOW', 10 | 0x3 << 8 | 2 << 12,
+                             x, C + border[2], 0, 0)
     return False
 
-REARRANJO_S = 90
+REARRANGE_S = 90
 
-def segue_resolucao(menu, boot):
-    """A resolucao escolhida pode entrar uns segundos depois do login (o X sobe
-    na nativa do monitor e depois alguem troca). Nesse intervalo o arranjo do
-    boot e refeito para a tela nova; depois, janelas abertas ficam onde estao."""
-    tela, inicio, pendente = Gdk.Screen.get_default(), time.monotonic(), []
+def follow_resolution(menu, boot):
+    """The chosen resolution may come in a few seconds after login (X starts at
+    the monitor's native one and then someone switches). In that window the
+    boot arrangement is redone for the new screen; after it, open windows stay
+    where they are."""
+    screen, start, pending = Gdk.Screen.get_default(), time.monotonic(), []
 
-    def aplica():
-        pendente.clear()
-        lado, x, cols, linhas = geometria(*tamanho_tela())
-        # so mexe no menu se foi o arranjo que o mostrou ou escondeu (um Esc
-        # do usuario nesse meio-tempo vale)
-        if boot['com_menu'] and not lado and menu.get_visible():
+    def apply():
+        pending.clear()
+        side, x, cols, rows = geometry(*screen_size())
+        # only touches the menu if the arrangement is what showed or hid it
+        # (an Esc from the user in the meantime counts)
+        if boot['with_menu'] and not side and menu.get_visible():
             menu.hide()
-            boot['escondido'] = True
-        elif boot['com_menu'] and lado and boot['escondido']:
+            boot['hidden'] = True
+        elif boot['with_menu'] and side and boot['hidden']:
             menu.show_all()
-            boot['escondido'] = False
-        j = next((j for j in x11.janelas_normais()
-                  if x11.propriedade(j, '_NET_WM_PID')[:1] == [boot['pid']]), 0)
-        if j:
-            g = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), j)
-            _, _, w, h = g.get_geometry()  # cliente, com o padding do kitty
-            cw, ch = celula_term()
-            w += (cols - boot['cols']) * cw
-            h += (linhas - boot['linhas']) * ch
-            # gravidade estatica (10): x,y sao do cliente, como o --position
+            boot['hidden'] = False
+        w = next((w for w in x11.normal_windows()
+                  if x11.get_property(w, '_NET_WM_PID')[:1] == [boot['pid']]), 0)
+        if w:
+            g = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), w)
+            _, _, width, height = g.get_geometry()  # client, with kitty's padding
+            cw, ch = term_cell()
+            width += (cols - boot['cols']) * cw
+            height += (rows - boot['rows']) * ch
+            # static gravity (10): x,y are the client's, like --position
             flags = 10 | 0xF << 8 | 2 << 12
-            x11.mensagem_raiz(j, '_NET_MOVERESIZE_WINDOW', flags, x + C, 2 * C, w, h)
-            boot.update(cols=cols, linhas=linhas)
+            x11.root_message(w, '_NET_MOVERESIZE_WINDOW', flags, x + C, 2 * C, width, height)
+            boot.update(cols=cols, rows=rows)
         return False
 
-    def mudou(*_):
-        if time.monotonic() - inicio < REARRANJO_S and not pendente:
-            pendente.append(GLib.timeout_add(300, aplica))
-    tela.connect('size-changed', mudou)
-    tela.connect('monitors-changed', mudou)
+    def changed(*_):
+        if time.monotonic() - start < REARRANGE_S and not pending:
+            pending.append(GLib.timeout_add(300, apply))
+    screen.connect('size-changed', changed)
+    screen.connect('monitors-changed', changed)
 
-# ---------------------------------------------------------------- teclas
+# ---------------------------------------------------------------- keys
 def main():
     cfg = json.load(open(config('menu.json')))
     menu = PersonalMenu(cfg)
-    if '--sem-arranjo' not in sys.argv:  # para reiniciar so os atalhos com a sessao no ar
-        segue_resolucao(menu, arranjo_inicial(menu))
-    elif '--mostra-menu' in sys.argv:
+    if '--no-arrange' not in sys.argv:  # to restart only the shortcuts with the session running
+        follow_resolution(menu, initial_arrangement(menu))
+    elif '--show-menu' in sys.argv:
         menu.show_all()
-    # Escala nova: recomeca nela, sem refazer o arranjo do boot (abriria outro
-    # terminal), com o PersonalMenu aberto se estava
-    def argumentos_novos():
-        return ([a for a in sys.argv[1:] if a not in ('--sem-arranjo', '--mostra-menu')]
-                + ['--sem-arranjo'] + (['--mostra-menu'] if menu.get_visible() else []))
-    escala.segue(argumentos_novos)
-    if os.environ.pop('TEMPLEOS_ESCALA_ANTERIOR', ''):
-        # da tempo do fundo.py trocar o tema do xfwm4 para o da escala nova
-        GLib.timeout_add(1500, desce_janelas)
-    paleta.segue(argumentos_novos)   # paleta nova (paleta.py aplica): o mesmo
+    # New scale: start over in it, without redoing the boot arrangement (it
+    # would open another terminal), with the PersonalMenu open if it was
+    def new_arguments():
+        return ([a for a in sys.argv[1:] if a not in ('--no-arrange', '--show-menu')]
+                + ['--no-arrange'] + (['--show-menu'] if menu.get_visible() else []))
+    scale.follow(new_arguments)
+    if os.environ.pop('TEMPLEOS_PREVIOUS_SCALE', ''):
+        # gives background.py time to switch xfwm4's theme to the new scale's
+        GLib.timeout_add(1500, lower_windows)
+    palette.follow(new_arguments)   # new palette (palette.py apply): the same
 
     C_A = x11.CTRL | x11.ALT
-    ao_apertar = {
-        ('t', C_A): terminal, ('x', C_A): fecha_foco, ('n', C_A): proxima_janela,
-        ('m', C_A): midia.mudo, ('s', C_A): captura, ('b', C_A): biblia, ('a', C_A): ascii,
-        ('m', x11.CTRL): menu.alterna,
-        ('F7', 0): latch, ('F7', x11.SHIFT): passagem, ('F6', 0): hino,
-        ('Delete', C_A): sair, ('w', x11.SUPER): fecha_foco, ('l', C_A): bloqueia,
-        ('F1', x11.SUPER): ajuda,
-        ('z', C_A): ctrl_alt_z, ('z', C_A | x11.SHIFT): diminui_zoom,
-        ('g', C_A): ctrl_alt_g, ('g', C_A | x11.SHIFT): desliga_grade,
-        ('XF86AudioRaiseVolume', 0): lambda: midia.volume(+1),
-        ('XF86AudioLowerVolume', 0): lambda: midia.volume(-1),
-        ('XF86AudioRaiseVolume', x11.SHIFT): lambda: midia.volume(+1, fino=True),
-        ('XF86AudioLowerVolume', x11.SHIFT): lambda: midia.volume(-1, fino=True),
-        ('XF86AudioMute', 0): midia.mudo, ('XF86AudioMicMute', 0): midia.mudo_microfone,
-        ('XF86AudioPlay', 0): lambda: midia.mpris('PlayPause'),
-        ('XF86AudioPause', 0): lambda: midia.mpris('Pause'),
-        ('XF86AudioStop', 0): lambda: midia.mpris('Stop'),
-        ('XF86AudioNext', 0): lambda: midia.mpris('Next'),
-        ('XF86AudioPrev', 0): lambda: midia.mpris('Previous'),
+    on_press = {
+        ('t', C_A): terminal, ('x', C_A): close_focused, ('n', C_A): next_window,
+        ('m', C_A): media.mute, ('s', C_A): screenshot, ('b', C_A): bible, ('a', C_A): ascii_table,
+        ('m', x11.CTRL): menu.toggle,
+        ('F7', 0): latch, ('F7', x11.SHIFT): god_passage, ('F6', 0): god_song,
+        ('Delete', C_A): log_out, ('w', x11.SUPER): close_focused, ('l', C_A): lock,
+        ('F1', x11.SUPER): help_reader,
+        ('z', C_A): ctrl_alt_z, ('z', C_A | x11.SHIFT): zoom_out,
+        ('g', C_A): ctrl_alt_g, ('g', C_A | x11.SHIFT): grid_off,
+        ('XF86AudioRaiseVolume', 0): lambda: media.volume(+1),
+        ('XF86AudioLowerVolume', 0): lambda: media.volume(-1),
+        ('XF86AudioRaiseVolume', x11.SHIFT): lambda: media.volume(+1, fine=True),
+        ('XF86AudioLowerVolume', x11.SHIFT): lambda: media.volume(-1, fine=True),
+        ('XF86AudioMute', 0): media.mute, ('XF86AudioMicMute', 0): media.mute_mic,
+        ('XF86AudioPlay', 0): lambda: media.mpris('PlayPause'),
+        ('XF86AudioPause', 0): lambda: media.mpris('Pause'),
+        ('XF86AudioStop', 0): lambda: media.mpris('Stop'),
+        ('XF86AudioNext', 0): lambda: media.mpris('Next'),
+        ('XF86AudioPrev', 0): lambda: media.mpris('Previous'),
     }
-    for (ks, mods), cmd in le_programas().items():
-        ao_apertar[(ks, mods)] = lambda cmd=cmd: roda(cmd)
+    for (ks, mods), cmd in read_programs().items():
+        on_press[(ks, mods)] = lambda cmd=cmd: run(cmd)
     for n in range(4):
-        ao_apertar[(str(n + 1), x11.SUPER)] = lambda n=n: vai_para_area(n)
-        ao_apertar[(str(n + 1), x11.SUPER | x11.SHIFT)] = lambda n=n: leva_para_area(n)
-    ao_soltar = {('F7', 0): palavra}
-    por_tecla = {}
-    for tabela, tipo in ((ao_apertar, x11.KEYPRESS), (ao_soltar, x11.KEYRELEASE)):
-        for (ks, mods), fn in tabela.items():
-            kc = x11.pega_tecla(ks, mods)
+        on_press[(str(n + 1), x11.SUPER)] = lambda n=n: go_to_workspace(n)
+        on_press[(str(n + 1), x11.SUPER | x11.SHIFT)] = lambda n=n: take_to_workspace(n)
+    on_release = {('F7', 0): god_word}
+    by_key = {}
+    for table, kind in ((on_press, x11.KEYPRESS), (on_release, x11.KEYRELEASE)):
+        for (ks, mods), fn in table.items():
+            kc = x11.grab_key(ks, mods)
             if kc:
-                por_tecla[(tipo, kc, mods)] = fn
-    # Windows sozinho abre o menu da janela, mas so se soltar sem ter apertado
-    # outra tecla no meio (senao Windows+K abriria o kitty e o menu)
-    teclas_win = {kc for kc in (x11.pega_tecla('Super_L', 0), x11.pega_tecla('Super_R', 0)) if kc}
-    win = {'sozinho': False}
-    RELEVANTES = x11.SHIFT | x11.CTRL | x11.ALT | x11.SUPER
+                by_key[(kind, kc, mods)] = fn
+    # Windows alone opens the window menu, but only if released without
+    # another key pressed in between (otherwise Windows+K would open kitty and the menu)
+    win_keys = {kc for kc in (x11.grab_key('Super_L', 0), x11.grab_key('Super_R', 0)) if kc}
+    win = {'alone': False}
+    RELEVANT = x11.SHIFT | x11.CTRL | x11.ALT | x11.SUPER
 
-    def eventos(*_):
+    def events(*_):
         ev = x11.XEvent()
         while x11.x11.XPending(x11.DPY):
             x11.x11.XNextEvent(x11.DPY, ctypes.byref(ev))
             if ev.type in (x11.KEYPRESS, x11.KEYRELEASE):
                 k = ev.xkey
-                if k.keycode in teclas_win:
+                if k.keycode in win_keys:
                     if ev.type == x11.KEYPRESS:
-                        win['sozinho'] = True
-                    elif win['sozinho']:
-                        win['sozinho'] = False
-                        menu_da_janela()
+                        win['alone'] = True
+                    elif win['alone']:
+                        win['alone'] = False
+                        window_menu()
                     continue
                 if ev.type == x11.KEYPRESS:
-                    win['sozinho'] = False
-                mods = k.state & RELEVANTES
-                if (ev.type == x11.KEYPRESS and k.keycode in SINCRONAS
+                    win['alone'] = False
+                mods = k.state & RELEVANT
+                if (ev.type == x11.KEYPRESS and k.keycode in SYNCHRONOUS
                         and mods == x11.CTRL | x11.SHIFT):
-                    SINCRONAS[k.keycode](k.time)
+                    SYNCHRONOUS[k.keycode](k.time)
                     continue
-                fn = por_tecla.get((ev.type, k.keycode, mods))
+                fn = by_key.get((ev.type, k.keycode, mods))
                 if fn:
                     try:
                         fn()
                     except Exception as e:
-                        print('atalho falhou:', e, file=sys.stderr)
+                        print('shortcut failed:', e, file=sys.stderr)
         return True
 
-    GLib.io_add_watch(x11.x11.XConnectionNumber(x11.DPY), GLib.IO_IN, eventos)
-    eventos()
+    GLib.io_add_watch(x11.x11.XConnectionNumber(x11.DPY), GLib.IO_IN, events)
+    events()
     Gtk.main()
 
 if __name__ == '__main__':

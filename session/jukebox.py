@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""JukeBox, o tocador de hinos do TempleOS (Apps/Psalmody/JukeBox.HC).
+"""JukeBox, TempleOS's hymn player (Apps/Psalmody/JukeBox.HC).
 
-Uma lista com as cancoes de ~/.local/share/templeos/Psalmody, na cor da
-categoria e com a nota na frente do nome. Escolher uma abre a janela da
-cancao (SingleSong): 51 colunas por 9 linhas, a letra aparecendo nota a nota,
-em laco ate fechar a janela ou escolher outra.
+A list of the songs in ~/.local/share/templeos/Psalmody, in their category's
+color and with the rating in front of the name. Picking one opens the song
+window (SingleSong): 51 columns by 9 lines, the lyrics appearing note by
+note, looping until the window is closed or another song is picked.
 
-  setas, mouse     escolhe          Enter, espaco, clique  toca
-  Delete           apaga (bipe, vai para a lixeira)
-  0 a 9            da a nota        r   pede a recompensa de Deus
-  Esc, DONE        fecha (e para a cancao)
+  arrows, mouse    pick             Enter, space, click  play
+  Delete           delete (beep, goes to the trash)
+  0 to 9           rate             r   ask God for the reward
+  Esc, DONE        close (and stop the song)
 
-A recompensa (JukeReward) sao linhas de quatro God Words gravadas dentro do
-arquivo da cancao; quando a cancao toca, elas aparecem numa janela vermelha a
-direita. Uma instancia so: chamar de novo traz a janela para frente.
+The reward (JukeReward) is lines of four God Words saved inside the song's
+file; when the song plays, they show up in a red window to the right. A
+single instance: calling it again brings the window to the front.
 """
 import os, re, sys
 import gi
@@ -22,80 +22,80 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import deus, musica, psalmody
-from doc import Doc, trecho
-from texto import (C, rgb, escreve, para_glifos, BLACK, BLUE, GREEN, CYAN, RED,
-                   LTGRAY, WHITE)
+import god, music, psalmody
+from doc import Doc, span
+from text import (C, rgb, write, to_glyphs, BLACK, BLUE, GREEN, CYAN, RED,
+                  LTGRAY, WHITE)
 
-COLS_CANCAO, LINHAS_CANCAO = 51, 9    # WinHorz(l, l+50), WinVert(2, 2+8)
-POR_LINHA = 5                          # if (!(i++%5)) DocPrint(doc,"\n");
+SONG_COLS, SONG_ROWS = 51, 9    # WinHorz(l, l+50), WinVert(2, 2+8)
+PER_LINE = 5                    # if (!(i++%5)) DocPrint(doc,"\n");
 
-def tamanho_tela():
-    """Monitor onde esta o mouse (o Gdk.Screen.get_width foi descontinuado)."""
+def screen_size():
+    """The monitor the mouse is on (Gdk.Screen.get_width is deprecated)."""
     d = Gdk.Display.get_default()
     _, x, y = d.get_default_seat().get_pointer().get_position()[0:3]
     g = (d.get_monitor_at_point(x, y) or d.get_monitor(0)).get_geometry()
     return g.width, g.height
 
-# ---------------------------------------------------------------- texto com DolDoc
-class Tela:
-    """Grade de celulas que entende o pouco de DolDoc que as cancoes imprimem:
-    cores ($RED$, $FG,n$, $BG,n$, $FD$, $BD$), $CL$ e $CM$. O resto e ignorado."""
-    def __init__(self, cols, linhas, fg=BLUE, bg=WHITE, quebra=False, guarda=100):
-        self.cols, self.linhas, self.quebra, self.guarda = cols, linhas, quebra, guarda
-        self.fg_pad, self.bg_pad = fg, bg
-        self.limpa()
+# ---------------------------------------------------------------- text with DolDoc
+class Screen:
+    """A grid of cells that understands the little DolDoc the songs print:
+    colors ($RED$, $FG,n$, $BG,n$, $FD$, $BD$), $CL$ and $CM$. The rest is ignored."""
+    def __init__(self, cols, rows, fg=BLUE, bg=WHITE, wrap=False, keep=100):
+        self.cols, self.rows, self.wrap, self.keep = cols, rows, wrap, keep
+        self.fg_def, self.bg_def = fg, bg
+        self.clear()
 
-    def limpa(self):
-        self.fg, self.bg = self.fg_pad, self.bg_pad
-        self.texto = [[]]
+    def clear(self):
+        self.fg, self.bg = self.fg_def, self.bg_def
+        self.text = [[]]
         self.x = 0
 
-    def cores(self, bg, fg):
-        self.fg_pad = self.fg = fg
-        self.bg_pad = self.bg = bg
+    def colors(self, bg, fg):
+        self.fg_def = self.fg = fg
+        self.bg_def = self.bg = bg
 
-    def escreve(self, s):
-        for parte in re.split(r'(\$[^$]*\$)', s):
-            if len(parte) > 1 and parte[0] == parte[-1] == '$':
-                self._comando(parte[1:-1])
-            elif parte == '$':
+    def write(self, s):
+        for part in re.split(r'(\$[^$]*\$)', s):
+            if len(part) > 1 and part[0] == part[-1] == '$':
+                self._command(part[1:-1])
+            elif part == '$':
                 pass
             else:
-                for ch in parte:
+                for ch in part:
                     self._char(ch)
-        del self.texto[:-self.guarda]
+        del self.text[:-self.keep]
 
-    def _cor(self, v, padrao):
+    def _color(self, v, default):
         v = v.strip()
         if not v:
-            return padrao
-        if v.upper() in psalmody.CORES_NOME:
-            return psalmody.CORES_NOME[v.upper()]
+            return default
+        if v.upper() in psalmody.COLOR_NAMES:
+            return psalmody.COLOR_NAMES[v.upper()]
         try:
             return int(v, 0) & 15
         except ValueError:
-            return padrao
+            return default
 
-    def _comando(self, corpo):
-        cab, _, args = corpo.partition(',')
-        nome = re.split(r'[+-]', cab, 1)[0].upper()
-        segura = '+H' in cab.upper()
-        if nome in psalmody.CORES_NOME:
-            self.fg = psalmody.CORES_NOME[nome]
-        elif nome == 'FG':
-            self.fg = self._cor(args, self.fg_pad)
-            if segura: self.fg_pad = self.fg
-        elif nome == 'BG':
-            self.bg = self._cor(args, self.bg_pad)
-            if segura: self.bg_pad = self.bg
-        elif nome == 'FD':
-            self.fg_pad = self.fg = self._cor(args, self.fg_pad)
-        elif nome == 'BD':
-            self.bg_pad = self.bg = self._cor(args, self.bg_pad)
-        elif nome == 'CL':
-            self.texto = [[]]; self.x = 0
-        elif nome == 'CM':
+    def _command(self, body):
+        head, _, args = body.partition(',')
+        name = re.split(r'[+-]', head, 1)[0].upper()
+        hold = '+H' in head.upper()
+        if name in psalmody.COLOR_NAMES:
+            self.fg = psalmody.COLOR_NAMES[name]
+        elif name == 'FG':
+            self.fg = self._color(args, self.fg_def)
+            if hold: self.fg_def = self.fg
+        elif name == 'BG':
+            self.bg = self._color(args, self.bg_def)
+            if hold: self.bg_def = self.bg
+        elif name == 'FD':
+            self.fg_def = self.fg = self._color(args, self.fg_def)
+        elif name == 'BD':
+            self.bg_def = self.bg = self._color(args, self.bg_def)
+        elif name == 'CL':
+            self.text = [[]]; self.x = 0
+        elif name == 'CM':
             nums = [int(n) for n in re.findall(r'-?\d+', args)]
             if nums:
                 self.x = max(0, self.x + nums[0])
@@ -104,263 +104,263 @@ class Tela:
 
     def _char(self, ch):
         if ch == '\n':
-            self.texto.append([]); self.x = 0
+            self.text.append([]); self.x = 0
             return
         if ch == '\t':
             for _ in range(8 - self.x % 8):
                 self._char(' ')
             return
-        g = para_glifos(ch)
+        g = to_glyphs(ch)
         if not g:
             return
-        if self.quebra and self.x >= self.cols:
-            self.texto.append([]); self.x = 0
-        linha = self.texto[-1]
-        while len(linha) < self.x:
-            linha.append((' ', self.fg, self.bg_pad))
-        cel = (g, self.fg, self.bg)
-        if self.x < len(linha):
-            linha[self.x] = cel
+        if self.wrap and self.x >= self.cols:
+            self.text.append([]); self.x = 0
+        line = self.text[-1]
+        while len(line) < self.x:
+            line.append((' ', self.fg, self.bg_def))
+        cell = (g, self.fg, self.bg)
+        if self.x < len(line):
+            line[self.x] = cell
         else:
-            linha.append(cel)
+            line.append(cell)
         self.x += 1
 
-    def quebra_palavras(self, s):
-        """$WW$: quebra entre palavras, nao no meio delas."""
+    def word_wrap(self, s):
+        """$WW$: wraps between words, not in the middle of them."""
         r, col = [], 0
-        for pal in re.split(r'( +)', s):
-            if col + len(pal) > self.cols and col and not pal.startswith(' '):
+        for w in re.split(r'( +)', s):
+            if col + len(w) > self.cols and col and not w.startswith(' '):
                 r.append('\n'); col = 0
-            r.append(pal); col += len(pal)
+            r.append(w); col += len(w)
         return ''.join(r)
 
-    def desenha(self, cr):
-        cr.set_source_rgb(*rgb(self.bg_pad)); cr.paint()
-        for lin, linha in enumerate(self.texto[-self.linhas:]):
-            for col, (g, fg, bg) in enumerate(linha[:self.cols]):
-                escreve(cr, col, lin, g, fg, bg)
+    def draw(self, cr):
+        cr.set_source_rgb(*rgb(self.bg_def)); cr.paint()
+        for row, line in enumerate(self.text[-self.rows:]):
+            for col, (g, fg, bg) in enumerate(line[:self.cols]):
+                write(cr, col, row, g, fg, bg)
 
-class JanelaTexto(Gtk.Window):
-    """Janela de tarefa que nao pega o foco (WIG_NO_FOCUS_TASK_DFT)."""
-    def __init__(self, titulo, tela, x, y):
+class TextWindow(Gtk.Window):
+    """A task window that doesn't take focus (WIG_NO_FOCUS_TASK_DFT)."""
+    def __init__(self, title, screen, x, y):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
-        self.tela = tela
-        self.set_title(titulo)
+        self.screen = screen
+        self.set_title(title)
         self.set_accept_focus(False)
         self.set_focus_on_map(False)
         self.set_app_paintable(True)
-        self.set_default_size(tela.cols * C, tela.linhas * C)
+        self.set_default_size(screen.cols * C, screen.rows * C)
         self.move(x, y)
-        self.connect('draw', lambda _w, cr: self.tela.desenha(cr) or True)
+        self.connect('draw', lambda _w, cr: self.screen.draw(cr) or True)
 
-# ---------------------------------------------------------------- a cancao tocando
-class Tocando:
-    """SingleSong + JukeReward: a janela da letra, o som e a recompensa."""
-    def __init__(self, cancao, app):
+# ---------------------------------------------------------------- the song playing
+class Playing:
+    """SingleSong + JukeReward: the lyrics window, the sound and the reward."""
+    def __init__(self, song, app):
         self.app = app
-        self.tela = Tela(COLS_CANCAO, LINHAS_CANCAO)
-        self.janela = JanelaTexto(cancao.nome, self.tela, 2 * C, 2 * C)
-        app.add_window(self.janela)
-        self.premio = None
-        self.janela.connect('destroy', lambda *_: self.para())
-        self.tocador = musica.Tocador(cancao.operacoes())
-        self.vivo = True
-        GLib.timeout_add(15, self.atualiza)
-        self.janela.show_all()
+        self.screen = Screen(SONG_COLS, SONG_ROWS)
+        self.window = TextWindow(song.name, self.screen, 2 * C, 2 * C)
+        app.add_window(self.window)
+        self.reward = None
+        self.window.connect('destroy', lambda *_: self.stop())
+        self.player = music.Player(song.operations())
+        self.alive = True
+        GLib.timeout_add(15, self.update)
+        self.window.show_all()
 
-    def atualiza(self):
-        if not self.vivo:
+    def update(self):
+        if not self.alive:
             return False
-        mudou = False
-        for ev in self.tocador.prontos():
-            tipo = ev[0]
-            if tipo == 'texto':
-                self.tela.escreve(ev[1]); mudou = True
-            elif tipo == 'cores':
-                self.tela.cores(ev[1], ev[2]); mudou = True
-            elif tipo == 'premio':
-                self.mostra_premio(ev[1])
-            elif tipo == 'fim':   # cancao sem laco: a tarefa termina e a janela fecha
-                self.janela.destroy()
+        changed = False
+        for ev in self.player.ready():
+            kind = ev[0]
+            if kind == 'text':
+                self.screen.write(ev[1]); changed = True
+            elif kind == 'colors':
+                self.screen.colors(ev[1], ev[2]); changed = True
+            elif kind == 'reward':
+                self.show_reward(ev[1])
+            elif kind == 'end':   # a song without a loop: the task ends and the window closes
+                self.window.destroy()
                 return False
-        if mudou:
-            self.janela.queue_draw()
+        if changed:
+            self.window.queue_draw()
         return True
 
-    def mostra_premio(self, msg):
-        """Reward: da coluna seguinte a da cancao ate a borda, linhas 2 a TEXT_ROWS-2."""
-        largura, altura = tamanho_tela()
-        cols, linhas = largura // C, altura // C
-        x0 = 2 + COLS_CANCAO + 2
-        largura = max(16, cols - 2 - x0)
-        t = Tela(largura, max(4, linhas - 4), fg=BLUE, bg=LTGRAY, quebra=True)
-        t.fg = RED
-        t.escreve(t.quebra_palavras(msg.strip()))
-        self.premio = JanelaTexto('Reward', t, x0 * C, 2 * C)
-        self.app.add_window(self.premio)
-        self.premio.show_all()
+    def show_reward(self, msg):
+        """Reward: from the column after the song's to the edge, lines 2 to TEXT_ROWS-2."""
+        width, height = screen_size()
+        cols, rows = width // C, height // C
+        x0 = 2 + SONG_COLS + 2
+        width = max(16, cols - 2 - x0)
+        s = Screen(width, max(4, rows - 4), fg=BLUE, bg=LTGRAY, wrap=True)
+        s.fg = RED
+        s.write(s.word_wrap(msg.strip()))
+        self.reward = TextWindow('Reward', s, x0 * C, 2 * C)
+        self.app.add_window(self.reward)
+        self.reward.show_all()
 
-    def para(self):
-        if not self.vivo:
+    def stop(self):
+        if not self.alive:
             return
-        self.vivo = False
-        self.tocador.para()
-        if self.premio:
-            self.premio.destroy()
-            self.premio = None
+        self.alive = False
+        self.player.stop()
+        if self.reward:
+            self.reward.destroy()
+            self.reward = None
 
-    def fecha(self):
-        self.para()
-        self.janela.destroy()
+    def close(self):
+        self.stop()
+        self.window.destroy()
 
-# ---------------------------------------------------------------- a lista
+# ---------------------------------------------------------------- the list
 class JukeBox(Doc):
     def __init__(self, app):
         super().__init__('JukeBox', 52, 12)
         self.app = app
-        self.oraculo = deus.Oraculo()
-        self.tocando = None
+        self.oracle = god.Oracle()
+        self.playing = None
         self.sel = 0
-        self.aviso = None
-        psalmody.prepara()
-        self.cancoes = psalmody.lista()
-        self.refaz()
-        # embaixo da janela da cancao e a esquerda da recompensa (coluna 55)
-        self.move(2 * C, (2 + LINHAS_CANCAO + 2) * C)
-        self.connect('destroy', lambda *_: self.tocando and self.tocando.fecha())
+        self.notice = None
+        psalmody.prepare()
+        self.songs = psalmody.list_songs()
+        self.rebuild()
+        # below the song window and to the left of the reward (column 55)
+        self.move(2 * C, (2 + SONG_ROWS + 2) * C)
+        self.connect('destroy', lambda *_: self.playing and self.playing.close())
 
-    def recarrega(self):
-        """Chamado de novo (icone, outro God Song salvo): relê a pasta."""
-        atual = self.cancoes[self.sel].caminho if self.sel < len(self.cancoes) else None
-        self.cancoes = psalmody.lista()
-        caminhos = [c.caminho for c in self.cancoes]
-        self.sel = caminhos.index(atual) if atual in caminhos else 0
-        self.refaz()
+    def reload(self):
+        """Called again (the icon, another God Song saved): rereads the folder."""
+        current = self.songs[self.sel].path if self.sel < len(self.songs) else None
+        self.songs = psalmody.list_songs()
+        paths = [s.path for s in self.songs]
+        self.sel = paths.index(current) if current in paths else 0
+        self.rebuild()
 
-    def conteudo_novo(self):
-        g = lambda t: trecho(t, GREEN)
-        r = [[trecho('Key: '), trecho('Graphics ', GREEN), trecho('Words ', BLUE),
-              trecho('No Nothing ', RED), trecho('Incomplete ', BLACK),
-              trecho('Special', CYAN)],
+    def new_content(self):
+        g = lambda t: span(t, GREEN)
+        r = [[span('Key: '), span('Graphics ', GREEN), span('Words ', BLUE),
+              span('No Nothing ', RED), span('Incomplete ', BLACK),
+              span('Special', CYAN)],
              [],
-             [g('<DEL>'), trecho('   to delete a song.')],
-             [trecho("'"), g('0'), trecho("'-'"), g('9'), trecho("'"), trecho(' to rate a song.')],
-             [trecho("'"), g('r'), trecho("'"), trecho('     to get your reward from God.')]]
-        self.posicoes = []   # (linha, indice do trecho) de cada cancao, e DONE no fim
-        for i, c in enumerate(self.cancoes):
+             [g('<DEL>'), span('   to delete a song.')],
+             [span("'"), g('0'), span("'-'"), g('9'), span("'"), span(' to rate a song.')],
+             [span("'"), g('r'), span("'"), span('     to get your reward from God.')]]
+        self.positions = []   # (line, span index) of each song, and DONE at the end
+        for i, s in enumerate(self.songs):
             if i == 0:
-                r.append([])     # o "\n" do i=0 deixa uma linha em branco
-            if i % POR_LINHA == 0:
+                r.append([])     # the "\n" at i=0 leaves a blank line
+            if i % PER_LINE == 0:
                 r.append([])
-            cor = c.cor if c.cor is not None else BLUE
-            texto = '%s%-8s' % (c.nota, c.nome[:8])
-            r[-1].append(trecho(texto, cor, lambda i=i: self.escolhe(i)))
-            r[-1].append(trecho(' '))
-            self.posicoes.append((len(r) - 1, len(r[-1]) - 2))
-        r.append([trecho('DONE', CYAN, self.close)])
-        self.posicoes.append((len(r) - 1, 0))
-        if self.aviso:
-            r += [[], [trecho(self.aviso, RED)]]
-        # o cursor do DolDoc: a entrada escolhida com as cores trocadas
-        if self.posicoes:
-            self.sel = min(self.sel, len(self.posicoes) - 1)
-            lin, k = self.posicoes[self.sel]
-            p = r[lin][k]
+            color = s.color if s.color is not None else BLUE
+            text = '%s%-8s' % (s.rating, s.name[:8])
+            r[-1].append(span(text, color, lambda i=i: self.pick(i)))
+            r[-1].append(span(' '))
+            self.positions.append((len(r) - 1, len(r[-1]) - 2))
+        r.append([span('DONE', CYAN, self.close)])
+        self.positions.append((len(r) - 1, 0))
+        if self.notice:
+            r += [[], [span(self.notice, RED)]]
+        # the DolDoc cursor: the chosen entry with its colors swapped
+        if self.positions:
+            self.sel = min(self.sel, len(self.positions) - 1)
+            row, k = self.positions[self.sel]
+            p = r[row][k]
             p['fg'], p['bg'] = WHITE, p['fg']
         return r
 
-    def refaz(self):
-        self.conteudo = self.conteudo_novo()
-        self.set_default_size(self.colunas * C, (len(self.conteudo) + 1) * C)
-        self.resize(self.colunas * C, (len(self.conteudo) + 1) * C)
+    def rebuild(self):
+        self.content = self.new_content()
+        self.set_default_size(self.cols * C, (len(self.content) + 1) * C)
+        self.resize(self.cols * C, (len(self.content) + 1) * C)
         self.queue_draw()
 
-    # ------------------------------------------------------------ acoes
-    def escolhe(self, i):
+    # ------------------------------------------------------------ actions
+    def pick(self, i):
         self.sel = i
-        self.aviso = None
-        self.refaz()
-        self.toca(i)
+        self.notice = None
+        self.rebuild()
+        self.play(i)
 
-    def toca(self, i):
-        if self.tocando:
-            self.tocando.fecha()
-            self.tocando = None
-        if i >= len(self.cancoes):   # DONE
+    def play(self, i):
+        if self.playing:
+            self.playing.close()
+            self.playing = None
+        if i >= len(self.songs):   # DONE
             self.close()
             return
-        self.tocando = Tocando(self.cancoes[i], self.app)
+        self.playing = Playing(self.songs[i], self.app)
         self.present()
 
-    def apaga(self, i):
-        """<DEL>: Beep e Del. Aqui vai para a lixeira, nao some de vez."""
-        c = self.cancoes[i]
-        musica.bipe()
+    def delete(self, i):
+        """<DEL>: Beep and Del. Here it goes to the trash, it doesn't vanish for good."""
+        s = self.songs[i]
+        music.beep()
         try:
-            Gio.File.new_for_path(c.caminho).trash(None)
+            Gio.File.new_for_path(s.path).trash(None)
         except GLib.Error:
-            os.remove(c.caminho)
-        del self.cancoes[i]
-        self.refaz()
+            os.remove(s.path)
+        del self.songs[i]
+        self.rebuild()
 
-    def recompensa(self, i):
-        palavras = []
+    def reward(self, i):
+        words = []
         for _ in range(4 * 5):
-            self.oraculo.esvazia()
-            self.oraculo.insere()
-            palavras.append(deus.palavra(self.oraculo))
-        c = self.cancoes[i]
+            self.oracle.clear()
+            self.oracle.insert()
+            words.append(god.word(self.oracle))
+        s = self.songs[i]
         for k in range(5):
-            c.recompensa(palavras[4 * k:4 * k + 4])
-        # o original para num In("") depois de gravar; aqui um aviso basta
-        self.aviso = 'Reward added to %s.' % c.nome
-        self.refaz()
+            s.add_reward(words[4 * k:4 * k + 4])
+        # the original stops at an In("") after saving; here a notice is enough
+        self.notice = 'Reward added to %s.' % s.name
+        self.rebuild()
 
-    def tecla(self, _w, ev):
+    def key(self, _w, ev):
         k = ev.keyval
-        n = len(self.posicoes)
+        n = len(self.positions)
         mods = ev.state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK |
                            Gdk.ModifierType.SHIFT_MASK)
-        e_cancao = self.sel < len(self.cancoes)
+        is_song = self.sel < len(self.songs)
         if k == Gdk.KEY_Escape:
             self.close()
         elif k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
-            self.toca(self.sel)
+            self.play(self.sel)
         elif k in (Gdk.KEY_Left, Gdk.KEY_Right, Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Home,
                    Gdk.KEY_End):
-            passo = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1, Gdk.KEY_Up: -POR_LINHA,
-                     Gdk.KEY_Down: POR_LINHA, Gdk.KEY_Home: -n, Gdk.KEY_End: n}[k]
-            self.sel = max(0, min(n - 1, self.sel + passo))
-            self.refaz()
+            step = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1, Gdk.KEY_Up: -PER_LINE,
+                    Gdk.KEY_Down: PER_LINE, Gdk.KEY_Home: -n, Gdk.KEY_End: n}[k]
+            self.sel = max(0, min(n - 1, self.sel + step))
+            self.rebuild()
         elif mods:
             return False
-        elif e_cancao and k in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
-            self.apaga(self.sel)
-        elif e_cancao and Gdk.KEY_0 <= k <= Gdk.KEY_9:
-            self.cancoes[self.sel].da_nota(chr(k))
-            self.refaz()
-        elif e_cancao and k == Gdk.KEY_r:
-            self.recompensa(self.sel)
+        elif is_song and k in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
+            self.delete(self.sel)
+        elif is_song and Gdk.KEY_0 <= k <= Gdk.KEY_9:
+            self.songs[self.sel].rate(chr(k))
+            self.rebuild()
+        elif is_song and k == Gdk.KEY_r:
+            self.reward(self.sel)
         return True
 
 def main():
     app = Gtk.Application(application_id='org.templeos.JukeBox',
                           flags=Gio.ApplicationFlags.FLAGS_NONE)
-    estado = {}
+    state = {}
 
-    def ativa(app):
-        jb = estado.get('jb')
+    def activate(app):
+        jb = state.get('jb')
         if jb is None:
-            jb = estado['jb'] = JukeBox(app)
+            jb = state['jb'] = JukeBox(app)
             app.add_window(jb)
             jb.connect('destroy', lambda *_: app.quit())
             jb.show_all()
-            import paleta   # paleta nova: redesenha, sem parar a musica
-            paleta.segue(ao_mudar=jb.queue_draw)
+            import palette   # a new palette: redraw, without stopping the music
+            palette.follow(on_change=jb.queue_draw)
         else:
-            jb.recarrega()
+            jb.reload()
         jb.present()
-    app.connect('activate', ativa)
+    app.connect('activate', activate)
     return app.run(sys.argv[:1])
 
 if __name__ == '__main__':

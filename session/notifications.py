@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""Notificacoes da sessao TempleOS: o servico org.freedesktop.Notifications.
+"""TempleOS session notifications: the org.freedesktop.Notifications service.
 
-Sem isto o D-Bus proprio da sessao ativa o xfce4-notifyd, sem tema. Cada aviso e
-um documento DolDoc no canto superior direito: moldura de glifos, nome do app
-como titulo, resumo em vermelho e corpo em azul, os botoes das acoes em $BT.
+Without this, the session's own D-Bus activates xfce4-notifyd, unthemed.
+Each notification is a DolDoc document in the top right corner: a frame of
+glyphs, the app name as the title, the summary in red and the body in blue,
+the action buttons as $BT.
 
-Clicar em qualquer lugar fecha e dispara a acao "default", se houver. Enquanto a
-tela esta bloqueada (selecao _TEMPLEOS_TRAVA, ver trava/trava.c) os avisos ficam
-na fila: o texto deles nao deve aparecer na tela de quem nao destravou.
+A click anywhere closes it and fires the "default" action, if there is one.
+While the screen is locked (the _TEMPLEOS_LOCK selection, see lock/lock.c)
+notifications wait in the queue: their text shouldn't show on the screen of
+someone who hasn't unlocked it.
 
-Atende em dois barramentos. A sessao roda num D-Bus proprio (ver sessao.sh), e e
-nele que os apps abertos daqui falam. Mas servico do systemd, timer, cron, ssh e
-o que mais nao descende da sessao usam o barramento do usuario
-($XDG_RUNTIME_DIR/bus); sem dono la, o aviso se perde ou ativa o notifyd sem
-tema. TEMPLEOS_BARRAMENTO_USUARIO troca esse endereco; vazio ou 0 desliga.
+It answers on two buses. The session runs on a D-Bus of its own (see
+session.sh), and that's where the apps opened from here talk. But systemd
+services, timers, cron, ssh and anything else that doesn't descend from the
+session use the user bus ($XDG_RUNTIME_DIR/bus); with no owner there, the
+notification is lost or activates notifyd unthemed. TEMPLEOS_USER_BUS changes
+that address; empty or 0 turns it off.
 
-O hint "value" (0 a 100, o que os avisos de volume e brilho mandam) vira uma
-barra de blocos. Um aviso que substitui outro do mesmo tamanho (replaces_id)
-troca o texto na mesma janela, sem piscar.
+The "value" hint (0 to 100, what volume and brightness notifications send)
+becomes a bar of blocks. A notification that replaces another of the same
+size (replaces_id) swaps the text in the same window, without flashing.
 
-Aviso critico (urgency 2) chega com o Beep do original, o alto-falante do PC
-em Snd(62) por meio segundo. Uma vez por aviso: a atualizacao de um que ja era
-critico (bateria baixando, por exemplo) nao bipa de novo. O app pode pedir
-silencio com o hint suppress-sound; TEMPLEOS_BIPE=0 cala todos.
+A critical notification (urgency 2) comes with the original's Beep, the PC
+speaker at Snd(62) for half a second. Once per notification: an update of one
+that was already critical (a draining battery, for example) doesn't beep
+again. The app can ask for silence with the suppress-sound hint;
+TEMPLEOS_BEEP=0 silences all of them.
 """
 import html, os, re, sys, textwrap, warnings
 import gi
@@ -31,12 +35,12 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, musica, escala, paleta
-from doc import Doc, trecho, botao
-from texto import C, BLUE, RED, WHITE, LTBLUE, escreve, para_glifos
+import x11, music, scale, palette
+from doc import Doc, span, button
+from text import C, RED, WHITE, LTBLUE, write, to_glyphs
 
-NOME = 'org.freedesktop.Notifications'
-CAMINHO = '/org/freedesktop/Notifications'
+NAME = 'org.freedesktop.Notifications'
+PATH = '/org/freedesktop/Notifications'
 INTERFACE = '''<node><interface name="org.freedesktop.Notifications">
   <method name="GetCapabilities"><arg type="as" direction="out"/></method>
   <method name="Notify">
@@ -54,64 +58,64 @@ INTERFACE = '''<node><interface name="org.freedesktop.Notifications">
 </interface></node>'''
 
 COLS = 46
-INTERNAS = COLS - 4          # colunas de texto: moldura e um espaco de cada lado
-MAX_CORPO = 6                # linhas
-MAX_NA_TELA = 5
-MAX_NA_FILA = 20
-BIPE = os.environ.get('TEMPLEOS_BIPE', '1') != '0'
-BIPE_INTERVALO = 2.0         # s; uma rajada de avisos criticos bipa uma vez
-PADRAO_MS = 8000
-EXPIROU, DISPENSOU, PEDIRAM = 1, 2, 3   # motivos de NotificationClosed
-# glifos de moldura em linha simples (ver BORDAS em xfwm4/gerar-tema.py)
-H, V, SE, SD, IE, ID = '\x02', '\x04', '\x06', '\x08', '\x0a', '\x0c'
-CHEIO, VAZIO = '\xdb', '\xb0'   # CP437: bloco cheio e sombra clara
+INNER = COLS - 4             # text columns: the frame and one space on each side
+MAX_BODY = 6                 # lines
+MAX_ON_SCREEN = 5
+MAX_QUEUED = 20
+BEEP = os.environ.get('TEMPLEOS_BEEP', '1') != '0'
+BEEP_INTERVAL = 2.0          # s; a burst of critical notifications beeps once
+DEFAULT_MS = 8000
+EXPIRED, DISMISSED, REQUESTED = 1, 2, 3   # NotificationClosed reasons
+# single-line frame glyphs (see BORDERS in xfwm4/make-theme.py)
+H, V, TL, TR, BL, BR = '\x02', '\x04', '\x06', '\x08', '\x0a', '\x0c'
+FULL, EMPTY = '\xdb', '\xb0'   # CP437: full block and light shade
 
-def endereco_usuario():
-    """Endereco do barramento do usuario, se for outro que o da sessao."""
-    end = os.environ.get('TEMPLEOS_BARRAMENTO_USUARIO')
-    if end is None:
+def user_bus_address():
+    """The user bus address, if it isn't the session's."""
+    addr = os.environ.get('TEMPLEOS_USER_BUS')
+    if addr is None:
         run = os.environ.get('XDG_RUNTIME_DIR')
         if not run or not os.path.exists(os.path.join(run, 'bus')):
             return None
-        end = 'unix:path=' + os.path.join(run, 'bus')
-    if end in ('', '0'):
+        addr = 'unix:path=' + os.path.join(run, 'bus')
+    if addr in ('', '0'):
         return None
-    # o da sessao vem com ",guid=...": compara so o caminho
-    if os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').split(',')[0] == end.split(',')[0]:
+    # the session's comes with ",guid=...": compare only the path
+    if os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').split(',')[0] == addr.split(',')[0]:
         return None
-    return end
+    return addr
 
-def sem_marcacao(s):
-    # Nao anunciamos body-markup, mas alguns apps mandam mesmo assim
+def strip_markup(s):
+    # We don't announce body-markup, but some apps send it anyway
     return html.unescape(re.sub(r'<[^>]+>', '', s))
 
-def quebra(s, largura, maximo):
-    linhas = []
+def wrap(s, width, most):
+    lines = []
     for par in s.split('\n'):
-        linhas += textwrap.wrap(para_glifos(par), largura) or ['']
-    while linhas and not linhas[-1]:
-        linhas.pop()
-    if len(linhas) > maximo:
-        linhas = linhas[:maximo]
-        linhas[-1] = linhas[-1][:largura - 3] + '...'
-    return linhas
+        lines += textwrap.wrap(to_glyphs(par), width) or ['']
+    while lines and not lines[-1]:
+        lines.pop()
+    if len(lines) > most:
+        lines = lines[:most]
+        lines[-1] = lines[-1][:width - 3] + '...'
+    return lines
 
-def tamanho_tela():
-    # o XScreen, que o RandR atualiza na hora (ver o comentario no fundo.py)
+def screen_size():
+    # the XScreen, which RandR updates right away (see the comment in background.py)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         t = Gdk.Screen.get_default()
         return t.get_width(), t.get_height()
 
-def tela_bloqueada():
-    return x11.x11.XGetSelectionOwner(x11.DPY, x11.atomo('_TEMPLEOS_TRAVA')) != 0
+def screen_locked():
+    return x11.x11.XGetSelectionOwner(x11.DPY, x11.atom('_TEMPLEOS_LOCK')) != 0
 
-class Aviso(Doc):
-    def __init__(self, central, ident, dados):
-        super().__init__(dados['app'] or 'Notification', COLS, 3, x=0, y=0)
-        self.central, self.ident, self.timer = central, ident, None
-        # Janela gerenciada do tipo notificacao: fica acima das outras sem
-        # receber foco, sem barra de titulo do xfwm4 e fora do Alt+Tab.
+class Notice(Doc):
+    def __init__(self, center, ident, data):
+        super().__init__(data['app'] or 'Notification', COLS, 3, x=0, y=0)
+        self.center, self.ident, self.timer = center, ident, None
+        # A managed window of notification type: stays above the others
+        # without taking focus, without xfwm4's title bar and out of Alt+Tab.
         self.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
         self.set_decorated(False)
         self.set_accept_focus(False)
@@ -120,284 +124,286 @@ class Aviso(Doc):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_resizable(False)
-        self.ao_clicar = lambda: central.aciona(self, 'default')
-        self.monta(dados)
-        self.set_default_size(COLS * C, self.linhas * C)
-        self.set_size_request(COLS * C, self.linhas * C)
+        self.on_click = lambda: center.invoke(self, 'default')
+        self.build(data)
+        self.set_default_size(COLS * C, self.rows * C)
+        self.set_size_request(COLS * C, self.rows * C)
 
     @staticmethod
-    def conta_linhas(dados):
-        n = 2 + len(quebra(dados['titulo'], INTERNAS, 2))
-        n += len(quebra(dados['corpo'], INTERNAS, MAX_CORPO))
-        n += dados['valor'] is not None
-        n += 3 * bool(dados['acoes'])
+    def count_lines(data):
+        n = 2 + len(wrap(data['summary'], INNER, 2))
+        n += len(wrap(data['body'], INNER, MAX_BODY))
+        n += data['value'] is not None
+        n += 3 * bool(data['actions'])
         return n
 
-    def monta(self, dados):
-        """Refaz o conteudo; serve tambem para trocar o texto sem refazer a janela."""
-        central = self.central
-        self.dados = dados
-        critico = dados['critico']
-        titulo = ' %s ' % para_glifos(dados['app'] or 'Notification')[:COLS - 10]
-        topo = [trecho(SE + H, LTBLUE), trecho(titulo, WHITE, fundo=RED if critico else LTBLUE),
-                trecho(H * (COLS - 6 - len(titulo)), LTBLUE),
-                trecho('[X]', LTBLUE, lambda: central.fecha(self, DISPENSOU)), trecho(SD, LTBLUE)]
-        linhas = [topo]
-        for l in quebra(dados['titulo'], INTERNAS, 2):
-            linhas.append([trecho('  ' + l, RED)])
-        for l in quebra(dados['corpo'], INTERNAS, MAX_CORPO):
-            linhas.append([trecho('  ' + l)])
-        if dados['valor'] is not None:
-            # hint "value" (volume, brilho...): blocos cheios e sombreados da CP437
-            cheios = round(max(0, min(100, dados['valor'])) * INTERNAS / 100)
-            linhas.append([trecho('  ' + CHEIO * cheios),
-                           trecho(VAZIO * (INTERNAS - cheios), LTBLUE)])
-        acoes = dados['acoes'][:3]
-        if acoes:
-            linha = [trecho(' ')]
-            for chave, rotulo in acoes:
-                linha += [botao(para_glifos(rotulo)[:11],
-                                lambda c=chave: central.aciona(self, c)), trecho(' ')]
-            linhas += [[], linha, []]
-        linhas.append([trecho(IE + H * (COLS - 2) + ID, LTBLUE)])
-        self.conteudo = linhas
-        self.linhas = len(linhas)
+    def build(self, data):
+        """Rebuilds the content; also used to swap the text without rebuilding the window."""
+        center = self.center
+        self.data = data
+        critical = data['critical']
+        title = ' %s ' % to_glyphs(data['app'] or 'Notification')[:COLS - 10]
+        top = [span(TL + H, LTBLUE), span(title, WHITE, bg=RED if critical else LTBLUE),
+               span(H * (COLS - 6 - len(title)), LTBLUE),
+               span('[X]', LTBLUE, lambda: center.close_notice(self, DISMISSED)), span(TR, LTBLUE)]
+        lines = [top]
+        for l in wrap(data['summary'], INNER, 2):
+            lines.append([span('  ' + l, RED)])
+        for l in wrap(data['body'], INNER, MAX_BODY):
+            lines.append([span('  ' + l)])
+        if data['value'] is not None:
+            # "value" hint (volume, brightness...): CP437 full and shaded blocks
+            full = round(max(0, min(100, data['value'])) * INNER / 100)
+            lines.append([span('  ' + FULL * full),
+                          span(EMPTY * (INNER - full), LTBLUE)])
+        actions = data['actions'][:3]
+        if actions:
+            line = [span(' ')]
+            for key, label in actions:
+                line += [button(to_glyphs(label)[:11],
+                                lambda k=key: center.invoke(self, k)), span(' ')]
+            lines += [[], line, []]
+        lines.append([span(BL + H * (COLS - 2) + BR, LTBLUE)])
+        self.content = lines
+        self.rows = len(lines)
         self.queue_draw()
 
-    def desenha(self, w, cr):
-        super().desenha(w, cr)
-        for lin in range(1, self.linhas - 1):  # os lados, depois dos botoes e do texto
-            escreve(cr, 0, lin, V, LTBLUE, WHITE)
-            escreve(cr, COLS - 1, lin, V, LTBLUE, WHITE)
+    def draw(self, w, cr):
+        super().draw(w, cr)
+        for row in range(1, self.rows - 1):  # the sides, after the buttons and the text
+            write(cr, 0, row, V, LTBLUE, WHITE)
+            write(cr, COLS - 1, row, V, LTBLUE, WHITE)
         return True
 
-class Central:
+class Center:
     def __init__(self):
-        self.ativos, self.fila, self.proximo = [], [], 1
-        self.conexao = None
-        self.origem = {}   # ident -> conexao de onde veio (os sinais voltam por ela)
-        self.ultimo_bipe = 0.0
-        self.no = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0]
-        tela = Gdk.Screen.get_default()
-        tela.connect('size-changed', self.tela_mudou)
-        tela.connect('monitors-changed', self.tela_mudou)
-        GLib.timeout_add_seconds(1, self.confere_fila)
-        # A sessao sobe isto antes de todo app. Com a sessao no ar, fica na espera
-        # do nome e o assume quando o dono atual (o xfce4-notifyd) sair.
-        Gio.bus_own_name(Gio.BusType.SESSION, NOME, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
-                         self.barramento, None, None)
-        self.liga_usuario()
+        self.active, self.queue, self.next_id = [], [], 1
+        self.connection = None
+        self.origin = {}   # ident -> connection it came from (signals go back through it)
+        self.last_beep = 0.0
+        self.node = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0]
+        screen = Gdk.Screen.get_default()
+        screen.connect('size-changed', self.screen_changed)
+        screen.connect('monitors-changed', self.screen_changed)
+        GLib.timeout_add_seconds(1, self.check_queue)
+        # The session starts this before any app. With the session already up,
+        # it waits for the name and takes it when the current owner
+        # (xfce4-notifyd) leaves.
+        Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
+                         self.on_bus, None, None)
+        self.connect_user()
 
     # ------------------------------------------------------------ D-Bus
-    def barramento(self, conexao, _nome):
-        self.conexao = conexao
-        conexao.register_object(CAMINHO, self.no, self.chamada, None, None)
+    def on_bus(self, connection, _name):
+        self.connection = connection
+        connection.register_object(PATH, self.node, self.method_call, None, None)
 
-    def liga_usuario(self):
-        end = endereco_usuario()
-        if end:
+    def connect_user(self):
+        addr = user_bus_address()
+        if addr:
             Gio.DBusConnection.new_for_address(
-                end, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
-                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None, self.ligou_usuario)
+                addr, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT
+                | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None, self.user_connected)
         return False
 
-    def ligou_usuario(self, _fonte, resultado):
+    def user_connected(self, _source, result):
         try:
-            con = Gio.DBusConnection.new_for_address_finish(resultado)
+            con = Gio.DBusConnection.new_for_address_finish(result)
         except GLib.Error as e:
-            print('avisos: barramento do usuario:', e.message, file=sys.stderr)
-            GLib.timeout_add_seconds(30, self.liga_usuario)
+            print('notifications: user bus:', e.message, file=sys.stderr)
+            GLib.timeout_add_seconds(30, self.connect_user)
             return
-        # Se o dbus-broker do usuario reiniciar, a conexao fecha: so este lado
-        # cai (o padrao de conexao por endereco e nao encerrar o processo) e
-        # tenta de novo.
+        # If the user's dbus-broker restarts, the connection closes: only this
+        # side drops (the default for a connection by address is not to end
+        # the process) and tries again.
         con.set_exit_on_close(False)
-        con.connect('closed', lambda *_: GLib.timeout_add_seconds(5, self.liga_usuario))
-        con.register_object(CAMINHO, self.no, self.chamada, None, None)
-        Gio.bus_own_name_on_connection(con, NOME, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
+        con.connect('closed', lambda *_: GLib.timeout_add_seconds(5, self.connect_user))
+        con.register_object(PATH, self.node, self.method_call, None, None)
+        Gio.bus_own_name_on_connection(con, NAME, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT,
                                        None, None)
 
-    def chamada(self, con, _rem, _cam, _int, metodo, params, inv):
+    def method_call(self, con, _sender, _path, _iface, method, params, inv):
         try:
-            if metodo == 'Notify':
+            if method == 'Notify':
                 inv.return_value(GLib.Variant('(u)', (self.notify(params, con),)))
-            elif metodo == 'CloseNotification':
+            elif method == 'CloseNotification':
                 self.close(params.unpack()[0])
                 inv.return_value(None)
-            elif metodo == 'GetCapabilities':
+            elif method == 'GetCapabilities':
                 inv.return_value(GLib.Variant('(as)', (['body', 'actions'],)))
-            elif metodo == 'GetServerInformation':
-                inv.return_value(GLib.Variant('(ssss)', ('avisos', 'TempleOS', '1.0', '1.2')))
+            elif method == 'GetServerInformation':
+                inv.return_value(GLib.Variant('(ssss)', ('templeos-notifications', 'TempleOS',
+                                                         '1.0', '1.2')))
             else:
-                inv.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', metodo)
-        except Exception as e:  # um app mandar lixo nao derruba o servico
-            print('avisos:', e, file=sys.stderr)
+                inv.return_dbus_error('org.freedesktop.DBus.Error.UnknownMethod', method)
+        except Exception as e:  # an app sending junk doesn't bring the service down
+            print('notifications:', e, file=sys.stderr)
             inv.return_dbus_error('org.freedesktop.DBus.Error.Failed', str(e))
 
-    def emite(self, sinal, tipo, valores):
-        ident = valores[0]
-        if sinal == 'NotificationClosed':
-            con = self.origem.pop(ident, self.conexao)
+    def emit(self, signal, kind, values):
+        ident = values[0]
+        if signal == 'NotificationClosed':
+            con = self.origin.pop(ident, self.connection)
         else:
-            con = self.origem.get(ident, self.conexao)
+            con = self.origin.get(ident, self.connection)
         if con and not con.is_closed():
-            con.emit_signal(None, CAMINHO, NOME, sinal, GLib.Variant(tipo, valores))
+            con.emit_signal(None, PATH, NAME, signal, GLib.Variant(kind, values))
 
     def notify(self, params, con):
-        # Campo a campo: desempacotar os hints inteiros copiaria o image-data
-        campo = lambda i: params.get_child_value(i).unpack()
-        troca = campo(1)
-        acoes_v = campo(5)
+        # Field by field: unpacking all the hints would copy image-data
+        field = lambda i: params.get_child_value(i).unpack()
+        replaces = field(1)
+        actions_v = field(5)
         hints = params.get_child_value(6)
         urg = hints.lookup_value('urgency', GLib.VariantType('y'))
-        critico = urg is not None and urg.get_byte() == 2
-        mudo = hints.lookup_value('suppress-sound', GLib.VariantType('b'))
-        mudo = mudo is not None and mudo.get_boolean()
-        valor = hints.lookup_value('value', GLib.VariantType('i'))
-        dados = dict(
-            app=campo(0), titulo=sem_marcacao(campo(3)), corpo=sem_marcacao(campo(4)),
-            acoes=[(c, r) for c, r in zip(acoes_v[::2], acoes_v[1::2]) if c != 'default'],
-            tem_padrao='default' in acoes_v[::2], critico=critico, expira=campo(7),
-            valor=valor.get_int32() if valor is not None else None)
-        ident = troca or self.proximo
-        if not troca:
-            self.proximo += 1
-        self.origem[ident] = con
-        # Bipa na chegada, mesmo com a tela bloqueada: o som avisa sem mostrar
-        # o texto, que espera na fila.
-        if critico and not mudo and not self.era_critico(ident):
-            self.bipa()
-        self.mostra_ou_enfileira(ident, dados)
+        critical = urg is not None and urg.get_byte() == 2
+        quiet = hints.lookup_value('suppress-sound', GLib.VariantType('b'))
+        quiet = quiet is not None and quiet.get_boolean()
+        value = hints.lookup_value('value', GLib.VariantType('i'))
+        data = dict(
+            app=field(0), summary=strip_markup(field(3)), body=strip_markup(field(4)),
+            actions=[(k, l) for k, l in zip(actions_v[::2], actions_v[1::2]) if k != 'default'],
+            has_default='default' in actions_v[::2], critical=critical, expires=field(7),
+            value=value.get_int32() if value is not None else None)
+        ident = replaces or self.next_id
+        if not replaces:
+            self.next_id += 1
+        self.origin[ident] = con
+        # Beep on arrival, even with the screen locked: the sound warns without
+        # showing the text, which waits in the queue.
+        if critical and not quiet and not self.was_critical(ident):
+            self.beep()
+        self.show_or_queue(ident, data)
         return ident
 
-    def era_critico(self, ident):
-        """O aviso que este substitui (replaces_id) ja era critico?"""
-        for a in self.ativos:
+    def was_critical(self, ident):
+        """Was the notification this one replaces (replaces_id) already critical?"""
+        for a in self.active:
             if a.ident == ident:
-                return a.dados['critico']
-        for i, dados in self.fila:
+                return a.data['critical']
+        for i, data in self.queue:
             if i == ident:
-                return dados['critico']
+                return data['critical']
         return False
 
-    def bipa(self):
-        agora = GLib.get_monotonic_time() / 1e6
-        if BIPE and agora - self.ultimo_bipe >= BIPE_INTERVALO:
-            self.ultimo_bipe = agora
-            musica.bipe()
+    def beep(self):
+        now = GLib.get_monotonic_time() / 1e6
+        if BEEP and now - self.last_beep >= BEEP_INTERVAL:
+            self.last_beep = now
+            music.beep()
 
     def close(self, ident):
-        for a in self.ativos:
+        for a in self.active:
             if a.ident == ident:
-                self.fecha(a, PEDIRAM)
+                self.close_notice(a, REQUESTED)
                 return
-        for item in self.fila:
+        for item in self.queue:
             if item[0] == ident:
-                self.fila.remove(item)
-                self.emite('NotificationClosed', '(uu)', (ident, PEDIRAM))
+                self.queue.remove(item)
+                self.emit('NotificationClosed', '(uu)', (ident, REQUESTED))
                 return
 
-    # ------------------------------------------------------------ pilha
-    def mostra_ou_enfileira(self, ident, dados):
-        for item in self.fila:
-            if item[0] == ident:  # replaces_id de quem ainda esta na fila
-                self.fila[self.fila.index(item)] = (ident, dados)
+    # ------------------------------------------------------------ stack
+    def show_or_queue(self, ident, data):
+        for item in self.queue:
+            if item[0] == ident:  # replaces_id of one still in the queue
+                self.queue[self.queue.index(item)] = (ident, data)
                 return
-        for a in self.ativos:
+        for a in self.active:
             if a.ident == ident:
-                if Aviso.conta_linhas(dados) == a.linhas:
-                    # Mesmo tamanho: troca o texto na janela que ja esta na
-                    # tela. Refazer a janela piscaria a cada repeticao da tecla
-                    # de volume.
-                    a.monta(dados)
-                    self.arma(a)
+                if Notice.count_lines(data) == a.rows:
+                    # Same size: swap the text in the window already on
+                    # screen. Rebuilding the window would flash on every
+                    # repeat of the volume key.
+                    a.build(data)
+                    self.arm(a)
                     return
-                i = self.ativos.index(a)
-                self.desliga(a)
-                self.ativos[i] = self.cria(ident, dados)
-                self.arranja()
+                i = self.active.index(a)
+                self.drop(a)
+                self.active[i] = self.create(ident, data)
+                self.arrange()
                 return
-        self.fila.append((ident, dados))
-        while len(self.fila) > MAX_NA_FILA:
-            velho = self.fila.pop(0)
-            self.emite('NotificationClosed', '(uu)', (velho[0], EXPIROU))
-        self.puxa()
+        self.queue.append((ident, data))
+        while len(self.queue) > MAX_QUEUED:
+            old = self.queue.pop(0)
+            self.emit('NotificationClosed', '(uu)', (old[0], EXPIRED))
+        self.pull()
 
-    def cria(self, ident, dados):
-        a = Aviso(self, ident, dados)
+    def create(self, ident, data):
+        a = Notice(self, ident, data)
         a.show_all()
-        self.arma(a)
+        self.arm(a)
         return a
 
-    def arma(self, a):
+    def arm(self, a):
         if a.timer:
             GLib.source_remove(a.timer)
             a.timer = None
-        expira = a.dados['expira']
-        if expira < 0:
-            expira = 0 if a.dados['critico'] else PADRAO_MS
-        if expira:
-            a.timer = GLib.timeout_add(expira, self.expirou, a)
+        expires = a.data['expires']
+        if expires < 0:
+            expires = 0 if a.data['critical'] else DEFAULT_MS
+        if expires:
+            a.timer = GLib.timeout_add(expires, self.expired, a)
 
-    def expirou(self, a):
+    def expired(self, a):
         a.timer = None
-        self.fecha(a, EXPIROU)
+        self.close_notice(a, EXPIRED)
         return False
 
-    def desliga(self, a):
+    def drop(self, a):
         if a.timer:
             GLib.source_remove(a.timer)
             a.timer = None
         a.destroy()
 
-    def fecha(self, a, motivo):
-        if a not in self.ativos:
+    def close_notice(self, a, reason):
+        if a not in self.active:
             return
-        self.ativos.remove(a)
-        self.desliga(a)
-        self.emite('NotificationClosed', '(uu)', (a.ident, motivo))
-        self.arranja()
-        self.puxa()
+        self.active.remove(a)
+        self.drop(a)
+        self.emit('NotificationClosed', '(uu)', (a.ident, reason))
+        self.arrange()
+        self.pull()
 
-    def aciona(self, a, chave):
-        if a not in self.ativos:
+    def invoke(self, a, key):
+        if a not in self.active:
             return
-        if chave != 'default' or a.dados['tem_padrao']:
-            self.emite('ActionInvoked', '(us)', (a.ident, chave))
-        self.fecha(a, DISPENSOU)
+        if key != 'default' or a.data['has_default']:
+            self.emit('ActionInvoked', '(us)', (a.ident, key))
+        self.close_notice(a, DISMISSED)
 
-    def puxa(self):
-        if tela_bloqueada():
+    def pull(self):
+        if screen_locked():
             return
-        _, h = tamanho_tela()
-        while self.fila and len(self.ativos) < MAX_NA_TELA:
-            usado = 2 * C + sum((a.linhas + 1) * C for a in self.ativos)
-            ident, dados = self.fila[0]
-            a = self.cria(ident, dados)
-            if self.ativos and usado + a.linhas * C > h:  # espera abrir espaco
-                self.desliga(a)
+        _, h = screen_size()
+        while self.queue and len(self.active) < MAX_ON_SCREEN:
+            used = 2 * C + sum((a.rows + 1) * C for a in self.active)
+            ident, data = self.queue[0]
+            a = self.create(ident, data)
+            if self.active and used + a.rows * C > h:  # wait for room to open up
+                self.drop(a)
                 break
-            self.fila.pop(0)
-            self.ativos.append(a)
-        self.arranja()
+            self.queue.pop(0)
+            self.active.append(a)
+        self.arrange()
 
-    def arranja(self):
-        w, _ = tamanho_tela()
-        y = 2 * C  # logo abaixo da linha de status
-        for a in self.ativos:
+    def arrange(self):
+        w, _ = screen_size()
+        y = 2 * C  # right below the status line
+        for a in self.active:
             a.move(w - COLS * C - C, y)
-            y += (a.linhas + 1) * C
+            y += (a.rows + 1) * C
 
-    def confere_fila(self):
-        if self.fila:
-            self.puxa()
+    def check_queue(self):
+        if self.queue:
+            self.pull()
         return True
 
-    def tela_mudou(self, *_):
-        GLib.timeout_add(300, lambda: self.arranja() or False)
+    def screen_changed(self, *_):
+        GLib.timeout_add(300, lambda: self.arrange() or False)
 
 if __name__ == '__main__':
-    Central()
-    escala.segue()   # avisos na tela somem; os da fila tambem (e raro: troca de escala)
-    paleta.segue()   # idem com paleta nova
+    Center()
+    scale.follow()     # notifications on screen vanish; queued ones too (rare: a scale change)
+    palette.follow()   # likewise with a new palette
     Gtk.main()
