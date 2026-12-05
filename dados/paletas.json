@@ -1,0 +1,44 @@
+{
+  "vga": {
+    "descricao": "A do original (gr_palette_std): fundo azul, janelas brancas, texto azul.",
+    "cores": [
+      "#000000", "#0000AA", "#00AA00", "#00AAAA", "#AA0000", "#AA00AA", "#AA5500", "#AAAAAA",
+      "#555555", "#5555FF", "#55FF55", "#55FFFF", "#FF5555", "#FF55FF", "#FFFF55", "#FFFFFF"
+    ]
+  },
+  "cinza": {
+    "descricao": "A outra paleta que vem no original (gr_palette_gray): 16 tons de cinza em ordem.",
+    "cores": [
+      "#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777",
+      "#888888", "#999999", "#AAAAAA", "#BBBBBB", "#CCCCCC", "#DDDDDD", "#EEEEEE", "#FFFFFF"
+    ]
+  },
+  "ambar": {
+    "descricao": "Monitor de fosforo ambar: tudo em tons de uma cor so, do preto ao ambar.",
+    "cores": [
+      "#000000", "#3D2A00", "#734F00", "#805800", "#805800", "#664600", "#946600", "#D19000",
+      "#4C3500", "#855C00", "#BF8400", "#CC8D00", "#C78900", "#B27B00", "#F2A700", "#FFB000"
+    ]
+  },
+  "fosforo": {
+    "descricao": "Monitor de fosforo verde, do mesmo jeito que a ambar.",
+    "cores": [
+      "#000000", "#0C3D18", "#17732E", "#1A8033", "#1A8033", "#146629", "#1E943B", "#2AD154",
+      "#0F4C1F", "#1B8535", "#26BF4C", "#29CC52", "#28C750", "#24B247", "#30F261", "#33FF66"
+    ]
+  },
+  "noite": {
+    "descricao": "Janelas escuras com texto claro; o fundo continua azul.",
+    "cores": [
+      "#E0E0EC", "#6C7CF0", "#4CC85C", "#40B8C0", "#E05858", "#C060D0", "#FFC070", "#2C2C3C",
+      "#8A8AA0", "#A8B4FF", "#80F090", "#A0F8FF", "#FF8C8C", "#F0A0FF", "#FFF0A0", "#12121C"
+    ]
+  },
+  "lain": {
+    "descricao": "Escura, em roxo e ciano, com as cores do desktop Lain/Navi.",
+    "cores": [
+      "#D8D0E8", "#9A70C8", "#53D013", "#20A0A0", "#E0506A", "#B070D0", "#FFC878", "#2A2438",
+      "#8A80A0", "#22D3EE", "#8CF05A", "#B0F8FF", "#FF8AA0", "#C8A0F0", "#FFE890", "#07050D"
+    ]
+  }
+}

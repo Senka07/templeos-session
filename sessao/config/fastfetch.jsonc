@@ -2,11 +2,12 @@
 // terminal tem 50 colunas e nao cabem logo e dados lado a lado. O logo e o sprite
 // de Demo/AcctExample/TOS/TOSTheme.HC, centrado em 324x48: 27 celulas de 12px de
 // largura, entao o kitty nao reescala. Sem "height": a celula tem 13px de altura e
-// ele esticaria o sprite. @RAIZ@ e trocado pelo instalar.sh.
+// ele esticaria o sprite. O logo vem na paleta da sessao (sessao/paleta.py) e
+// @CFG@ e trocado pelo instalar.sh.
 {
   "logo": {
     "type": "kitty-direct",
-    "source": "@RAIZ@/dados/logo-fastfetch.png",
+    "source": "@CFG@/logo-fastfetch.png",
     "width": 27,
     "position": "top",
     "padding": { "top": 1, "left": 1 }

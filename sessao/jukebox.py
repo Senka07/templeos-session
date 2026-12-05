@@ -355,6 +355,8 @@ def main():
             app.add_window(jb)
             jb.connect('destroy', lambda *_: app.quit())
             jb.show_all()
+            import paleta   # paleta nova: redesenha, sem parar a musica
+            paleta.segue(ao_mudar=jb.queue_draw)
         else:
             jb.recarrega()
         jb.present()

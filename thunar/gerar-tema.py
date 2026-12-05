@@ -27,7 +27,10 @@ DEST = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'bu
 GLIFOS = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8.json')))
 E = 2
 C = 8 * E
-AZUL, BRANCO = (0, 0, 170), (255, 255, 255)
+sys.path.insert(0, os.path.join(RAIZ, 'sessao'))
+import paleta
+CORES = paleta.para_gerar()   # a paleta da sessao (paleta.py); a VGA por padrao
+AZUL, BRANCO = paleta.rgb255(CORES[1]), paleta.rgb255(CORES[15])
 
 def glifo(ch, cor):
     """Um caractere da fonte a 2x, so os pontos acesos (fundo transparente)."""
@@ -52,7 +55,7 @@ for nome, ch in ICONES.items():
     glifo(ch, AZUL).save(os.path.join(DEST, nome + '.png'))
     glifo(ch, BRANCO).save(os.path.join(DEST, nome + '-sel.png'))
 
-open(os.path.join(DEST, 'gtk.css'), 'w').write('''\
+open(os.path.join(DEST, 'gtk.css'), 'w').write(paleta.troca_hex('''\
 /* Gerado por thunar/gerar-tema.py -- nao editar a mao. */
 @define-color azul #0000AA;
 @define-color azul_claro #5555FF;
@@ -327,5 +330,5 @@ combobox button { padding: 2px 4px 2px 8px; }
 combobox arrow { margin-left: 8px; }
 separator { min-width: 2px; min-height: 2px; background-color: @azul_claro; }
 image { -gtk-icon-shadow: none; }
-''')
+''', CORES))
 print('tema em', os.path.dirname(DEST))

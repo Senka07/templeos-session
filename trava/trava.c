@@ -66,9 +66,38 @@ static void calcula_escala(Display *d) {
     C = 8 * E;
 }
 enum { BLUE = 1, RED = 4, LTGRAY = 7, LTBLUE = 9, WHITE = 15 };
-static const unsigned PALETA[16] = {
+/* A VGA do original; le_paleta() troca pela paleta aplicada da sessao */
+static unsigned PALETA[16] = {
     0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
     0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
+
+/* paleta.txt (sessao/paleta.py): 16 linhas RRGGBB. Qualquer defeito no arquivo
+   deixa a VGA: o bloqueio nunca deixa de subir por causa de cor. */
+static void le_paleta(void) {
+    char caminho[4096], linha[64];
+    const char *cfg = getenv("TEMPLEOS_CFG"), *home = getenv("HOME");
+    unsigned lidas[16];
+    int n = 0;
+    FILE *f;
+    if (cfg && *cfg)
+        snprintf(caminho, sizeof caminho, "%s/paleta.txt", cfg);
+    else if (home)
+        snprintf(caminho, sizeof caminho, "%s/.config/templeos/paleta.txt", home);
+    else
+        return;
+    if (!(f = fopen(caminho, "r")))
+        return;
+    while (n < 16 && fgets(linha, sizeof linha, f)) {
+        char *fim;
+        unsigned long v = strtoul(linha, &fim, 16);
+        if (fim - linha != 6 || (*fim && *fim != '\n'))
+            break;
+        lidas[n++] = (unsigned)v;
+    }
+    fclose(f);
+    if (n == 16)
+        memcpy(PALETA, lidas, sizeof lidas);
+}
 /* glifos de moldura em linha dupla (ver BORDAS em xfwm4/gerar-tema.py) */
 enum { H2 = 3, V2 = 5, SE2 = 7, SD2 = 9, IE2 = 11, ID2 = 13 };
 
@@ -189,14 +218,18 @@ static void linha_cortada(int lin, const char *s, int fg) {
 
 static void desenha_dialogo(int cursor) {
     int x = (larg - dlg_cols * C) / 2, y = (alt - dlg_lins * C) / 2;
-    int lin, col, n = linhas_de_passagem(), i, grupo = 0, caps = 0;
+    int lin, col, n = linhas_de_passagem(), i, j, grupo = 0, caps = 0;
     static const char titulo[] = " Locked ";
     char buf[128];
     XkbStateRec st;
 
     if (y < C)
         y = C;
-    memset(img_dlg->data, 0xFF, (size_t)img_dlg->bytes_per_line * img_dlg->height);
+    for (i = 0; i < img_dlg->height; i++) {  /* fundo WHITE da paleta (32 bpp, ver acima) */
+        unsigned *l = (unsigned *)(void *)(img_dlg->data + (size_t)i * img_dlg->bytes_per_line);
+        for (j = 0; j < img_dlg->width; j++)
+            l[j] = PALETA[WHITE];
+    }
     for (lin = 0; lin < dlg_lins; lin++) {
         int ponta = lin == 0 || lin == dlg_lins - 1;
         glifo(img_dlg, 0, lin, lin == 0 ? SE2 : lin == dlg_lins - 1 ? IE2 : V2, LTBLUE, WHITE);
@@ -488,6 +521,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--timeout"))
             timeout_fim = agora_ms() + atol(argv[i + 1]) * 1000;
 
+    le_paleta();
     if (!(dpy = XOpenDisplay(NULL)))
         return 1;
     calcula_escala(dpy);

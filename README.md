@@ -379,6 +379,41 @@ JukeBox sprite; change that line to
 
 `programas.json` is the program shortcuts, as `"Ctrl+Alt+F": "thunar"`.
 
+`tema.json` picks the colors. TempleOS code asks for colors by name (BLUE,
+WHITE, LTBLUE...) and the palette says what RGB each name is. The original
+can change it while running: `GrPaletteSet` in `Adam/Gr/GrPalette.HC`, which
+`Demo/Graphics/Palette.HC` uses to turn the screen gray with `gr_palette_gray`.
+The session works the same way. `{"paleta": "ambar"}` picks one of the
+palettes in `dados/paletas.json`:
+
+| name | what it looks like |
+|---|---|
+| `vga` | the original's, and the default |
+| `cinza` | the original's other palette, 16 grays in order |
+| `ambar`, `fosforo` | amber and green monochrome monitors |
+| `noite` | dark windows with light text, blue wallpaper |
+| `lain` | dark, in purple and cyan |
+
+A list of 16 colors instead of a name is a palette of your own, in the order
+BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY, DKGRAY, LTBLUE, LTGREEN,
+LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE. `"cores": {"BLUE": "#202060"}` changes
+single colors on top of either. In the session terminal, `Paleta` lists them
+and `Paleta ambar` switches. From anywhere else:
+
+```sh
+python3 sessao/paleta.py usa ambar   # writes tema.json and applies
+python3 sessao/paleta.py aplica      # applies what tema.json says
+python3 sessao/paleta.py             # lists the palettes
+python3 sessao/paleta.py confere     # contrast of the color pairs the session draws
+```
+
+Applying regenerates the xfwm4 and Thunar themes, the Thunar icons, the
+terminal config and the fastfetch logo, then writes `paleta.txt`, which is what
+the running programs read. Frames, wallpaper, menus, notifications, the help
+reader and open terminals change within a couple of seconds, without logging
+out. A `tema.json` edited by hand and not applied takes effect at the next
+login.
+
 The Thunar font size is the `font:` line near the top of the CSS in
 `thunar/gerar-tema.py`. It's 8px, one font pixel per screen pixel; 16px also
 stays sharp, anything in between gets uneven strokes. After changing it run
@@ -393,7 +428,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`escala.py` the scale, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`escala.py` the scale, `paleta.py` the colors, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 
@@ -651,6 +686,13 @@ the scale redraws the frames and titles at once, but those two only after
 logging in again. And in the first 90 seconds after login, when the boot
 layout still follows resolution changes, it decides whether the PersonalMenu
 fits by the old scale.
+
+A new palette reaches the xfwm4 window menu and the Alt+Tab list only after
+logging in again, since GTK reads the CSS once when it starts. Thunar gets it
+when all its windows are closed. Pictures already shown in a terminal, like
+the fastfetch logo, keep the colors they had. With the monochrome palettes the
+menu sprites become shades of one color too, which is what a palette swap does
+in the original.
 
 xfwm4 can't make `MENU` blink, scroll the title or show the task address
 like the original title bar does. That would need a window manager of my own.

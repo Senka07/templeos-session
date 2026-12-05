@@ -35,7 +35,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import x11
 from doc import Doc, trecho
-from texto import C, RAIZ, BLUE, GREEN, PURPLE, RED, LTGRAY, WHITE, LTBLUE, escreve, para_glifos
+from texto import C, RAIZ, BLUE, GREEN, PURPLE, RED, LTGRAY, WHITE, LTBLUE, rgb, escreve, para_glifos
 
 N = 10                       # AC_FILLINS_NUM e ACD_FILLINS_NUM
 LARGURA = 29                 # colunas: da 51 a 79 do original
@@ -224,7 +224,7 @@ class Janela(Doc):
 
     def desenha(self, _w, cr):
         cols = self.colunas
-        cr.set_source_rgb(*[v / 255 for v in (0xAA, 0xAA, 0xAA)]); cr.paint()
+        cr.set_source_rgb(*rgb(LTGRAY)); cr.paint()
         titulo = ' AutoComplete '
         escreve(cr, 0, 0, SE + H + titulo + H * (cols - 3 - len(titulo)) + SD, BLUE, LTGRAY)
         for lin, partes in enumerate(self.linhas_txt, 1):
@@ -367,7 +367,8 @@ class Servico:
         return True
 
 if __name__ == '__main__':
-    import escala
+    import escala, paleta
     Servico()
     escala.segue()   # o zsh reconecta sozinho no proximo pedido
+    paleta.segue()
     Gtk.main()

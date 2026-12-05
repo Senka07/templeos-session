@@ -43,7 +43,7 @@ import cairo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import x11
 from x11 import DPY, RAIZ
-from texto import E, C, GLIFOS
+from texto import E, C, GLIFOS, BLACK, rgb
 from lupa import XWindowAttributes, tamanho_tela
 
 # GridInit: tudo desligado, grade de 8, sem deslocamento, velocidade 1
@@ -347,7 +347,7 @@ class Grade:
             cr.set_source_rgba(0, 0, 0, 0)
             cr.paint()
             cr.set_operator(cairo.OPERATOR_OVER)
-        cr.set_source_rgb(0, 0, 0)          # dc->color=BLACK, grade e texto
+        cr.set_source_rgb(*rgb(BLACK))      # dc->color=BLACK, grade e texto
         if not self.argb:
             cr.paint()
             return True

@@ -5,7 +5,7 @@ A moldura do TempleOS e texto: TextBorder() (Adam/Gr/GrTextBase.HC) desenha a
 borda com os caracteres 2-13 da fonte, e a borda da janela em foco usa os de
 linha dupla (solid = task==sys_focus_task, Adam/Gr/GrScrn.HC). Por isso cada
 peca aqui e um glifo de 8x8 ampliado E vezes, em azul claro sobre branco
-(border_attr da unidade C:). Sai um tema por escala (ver sessao/escala.py):
+(border_attr da unidade C:), com o RGB da paleta da sessao (sessao/paleta.py). Sai um tema por escala (ver sessao/escala.py):
 "TempleOS" e o de 2x, os outros sao "TempleOS-1x", "TempleOS-3x", "TempleOS-4x".
 
 A barra de titulo segue DocBorderNew() (Adam/DolDoc/DocTerm.HC): "MENU" colado
@@ -23,7 +23,10 @@ GLIFOS = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8.json')))
 E = 2            # escala da vez (gera() troca): 640x480 do original vira 1280x960 a 2x
 C = 8 * E        # lado de uma celula de texto
 DEST = None
-BRANCO, AZUL, AZUL_CLARO = (255, 255, 255), (0, 0, 170), (85, 85, 255)
+sys.path.insert(0, os.path.join(RAIZ, 'sessao'))
+import paleta
+CORES = paleta.para_gerar()   # a paleta da sessao (paleta.py); a VGA por padrao
+BRANCO, AZUL, AZUL_CLARO = (paleta.rgb255(CORES[i]) for i in (15, 1, 9))
 
 def celula(ch, fg=AZUL_CLARO, bg=BRANCO):
     im = Image.new('RGB', (C, C), bg)
@@ -84,7 +87,7 @@ def gera(e):
     xpm(texto('MENU'), 'menu-pressed')
     xpm(texto('[X]', BRANCO, AZUL_CLARO), 'close-pressed')
 
-    open(os.path.join(DEST, 'themerc'), 'w').write(textwrap.dedent('''\
+    open(os.path.join(DEST, 'themerc'), 'w').write(paleta.troca_hex(textwrap.dedent('''\
     # Gerado por xfwm4/gerar-tema.py -- nao editar a mao.
     active_text_color=#FFFFFF
     inactive_text_color=#FFFFFF
@@ -97,7 +100,7 @@ def gera(e):
     title_vertical_offset_active=0
     title_vertical_offset_inactive=0
     maximized_offset=0
-    '''))
+    '''), CORES))
 
     # GTK3 so para os processos da sessao (xfwm4 e fundo.py recebem GTK_THEME=TempleOS;
     # os apps nao): menu da janela, lista do Alt+Tab e dialogos do proprio xfwm4.
@@ -160,7 +163,7 @@ def gera(e):
                        % (E, (C - E) // 2))
               .replace('12pt', '%dpt' % (6 * E)).replace('16px', '%dpx' % C)
               .replace('6px', '%dpx' % (3 * E)))
-    open(os.path.join(GTK, 'gtk.css'), 'w').write(css)
+    open(os.path.join(GTK, 'gtk.css'), 'w').write(paleta.troca_hex(css, CORES))
     print('tema em', os.path.dirname(DEST))
 
 for e in (1, 2, 3, 4):

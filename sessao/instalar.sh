@@ -19,9 +19,6 @@ XML=$CFG/xfconf-home/xfce4/xfconf/xfce-perchannel-xml
 if [ ! -f "$D/fonte/TempleStd.ttf" ]; then
   python3 -I "$D/fonte/gerar-fonte.py" >/dev/null
 fi
-python3 -I "$D/xfwm4/gerar-tema.py" "$H/.local/share/themes" >/dev/null
-python3 -I "$D/thunar/gerar-tema.py" "$H/.local/share/themes" >/dev/null
-python3 -I "$D/thunar/gerar-icones.py" "$H/.local/share/icons" >/dev/null
 python3 -I "$D/cursor/gerar-cursor.py" "$H/.local/share/icons" >/dev/null
 
 mkdir -p "$H/.local/share/fonts" "$H/.config/fontconfig/conf.d" "$XML" "$CFG/zsh"
@@ -40,12 +37,14 @@ if ! gcc -O2 -Wall -I"$CFG" -o "$CFG/trava" "$D/trava/trava.c" -lX11 -lpam 2>"$C
   rm -f "$CFG/trava"
   echo "warning: could not build trava/trava.c (see $CFG/trava.log); Ctrl+Alt+L falls back to dm-tool" >&2
 fi
-{ cat "$D/sessao/config/kitty.conf"; echo; echo "env ZDOTDIR=$CFG/zsh"; } > "$CFG/kitty.conf"
-sed "s|@RAIZ@|$D|g" "$D/sessao/config/fastfetch.jsonc" > "$CFG/fastfetch.jsonc"
+sed "s|@CFG@|$CFG|g" "$D/sessao/config/fastfetch.jsonc" > "$CFG/fastfetch.jsonc"
 # Os arquivos que a pessoa edita so sao copiados na primeira vez
-for f in menu.json programas.json sessao.conf; do
+for f in menu.json programas.json sessao.conf tema.json; do
   [ -e "$CFG/$f" ] || cp "$D/sessao/config/$f" "$CFG/"
 done
+# Com a paleta do tema.json (sessao/paleta.py): temas do xfwm4 e do Thunar,
+# icones do Thunar, kitty.conf e logo do fastfetch, e o paleta.txt
+TEMPLEOS_CFG="$CFG" python3 -I "$D/sessao/paleta.py" instala "$H"
 # -f: sobrescrever a TempleStd.ttf nao muda a data da pasta, e sem -f o
 # fc-cache acha que nada mudou e os apps seguem com a fonte velha
 fc-cache -f "$H/.local/share/fonts" >/dev/null 2>&1 || true

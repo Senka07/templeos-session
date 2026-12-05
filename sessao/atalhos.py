@@ -38,7 +38,7 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, deus, bloqueio, psalmody, midia, escala
+import x11, deus, bloqueio, psalmody, midia, escala, paleta
 from doc import Doc, trecho, link, botao, sprite
 from texto import C, RAIZ, BLUE, GREEN, RED, WHITE, LTBLUE
 
@@ -666,8 +666,11 @@ def main():
         menu.show_all()
     # Escala nova: recomeca nela, sem refazer o arranjo do boot (abriria outro
     # terminal), com o PersonalMenu aberto se estava
-    escala.segue(lambda: [a for a in sys.argv[1:] if a not in ('--sem-arranjo', '--mostra-menu')]
-                 + ['--sem-arranjo'] + (['--mostra-menu'] if menu.get_visible() else []))
+    def argumentos_novos():
+        return ([a for a in sys.argv[1:] if a not in ('--sem-arranjo', '--mostra-menu')]
+                + ['--sem-arranjo'] + (['--mostra-menu'] if menu.get_visible() else []))
+    escala.segue(argumentos_novos)
+    paleta.segue(argumentos_novos)   # paleta nova (paleta.py aplica): o mesmo
 
     C_A = x11.CTRL | x11.ALT
     ao_apertar = {

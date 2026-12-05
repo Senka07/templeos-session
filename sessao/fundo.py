@@ -32,8 +32,8 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, bandeja, escala
-from texto import C, RAIZ, BLUE, BROWN, WHITE, YELLOW, rgb, escreve, para_glifos
+import x11, bandeja, escala, paleta
+from texto import C, RAIZ, PALETA, BLUE, BROWN, WHITE, YELLOW, rgb, escreve, para_glifos
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
 MOSTRA_TECLA = os.environ.get('TEMPLEOS_TECLA', '1') != '0'
@@ -415,8 +415,17 @@ class Topo(Gtk.Window):
         return False   # e o Gtk.Fixed (icones XEMBED) desenha por cima
 
 def botao_term():
-    """dados/term.png esta a 2x (cada pixel do original em 2x2): leva a escala atual."""
+    """dados/term.png esta a 2x (cada pixel do original em 2x2) e na VGA: leva a
+    escala e a paleta atuais."""
     s = cairo.ImageSurface.create_from_png(os.path.join(RAIZ, 'dados', 'term.png'))
+    s.flush()
+    troca = paleta.troca_vga(PALETA)
+    dados = s.get_data()
+    for o in range(0, len(dados), 4):   # ARGB32 em memoria: B G R A
+        c = troca.get((dados[o + 2], dados[o + 1], dados[o]))
+        if c and dados[o + 3] == 255:
+            dados[o + 2], dados[o + 1], dados[o] = c
+    s.mark_dirty()
     if escala.E == 2:
         return s
     w, h = s.get_width() * escala.E // 2, s.get_height() * escala.E // 2
@@ -509,6 +518,7 @@ def main():
     # resolucao mudar a ponto de mudar a escala, o processo recomeca nela
     GLib.idle_add(lambda: escala.aplica_no_wm() or False)
     escala.segue()
+    paleta.segue()   # paleta nova (paleta.py aplica): recomeca com ela
 
     tela = Gdk.Screen.get_default()
     pendente = []

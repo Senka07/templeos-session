@@ -34,7 +34,9 @@ except ImportError:
 INICIO = '::/Doc/HelpIndex.DD'
 TAMANHOS = (8, 12, 16)  # 8 e 16 sao exatos; 12 e o do terminal da sessao
 TAMANHO_PADRAO = 12
-COR = [tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) for h in PALETA]
+def _cores():
+    return [tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) for h in PALETA]
+COR = _cores()
 BRANCO, AZUL_CLARO, VERMELHO = 15, 9, 4
 SEM_ISO = '''The help reader shows the documents from the TempleOS ISO,
 which is not in the repository. Get TempleOS.ISO from templeos.org and,
@@ -554,7 +556,10 @@ class Leitor(Gtk.Window):
         return True
 
 if __name__ == '__main__':
+    import paleta
     janela = Leitor(sys.argv[1] if len(sys.argv) > 1 else INICIO)
     janela.show_all()
     janela.refaz()
+    # paleta nova: so as cores mudam, sem perder a pagina
+    paleta.segue(ao_mudar=lambda: (COR.__setitem__(slice(None), _cores()), janela.queue_draw()))
     Gtk.main()

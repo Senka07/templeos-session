@@ -11,7 +11,8 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
-from texto import C, RAIZ, BLUE, RED, WHITE, LTBLUE, rgb, escreve
+import paleta
+from texto import C, RAIZ, PALETA, BLUE, RED, WHITE, LTBLUE, rgb, escreve
 
 def trecho(texto, cor=BLUE, acao=None, fundo=WHITE):
     return dict(t=texto, fg=cor, bg=fundo, acao=acao)
@@ -25,8 +26,24 @@ def botao(texto, acao, cor=BLUE):
     """Ocupa tres linhas: a de cima e a de baixo do conteudo precisam estar livres."""
     return dict(t=texto, fg=cor, bg=WHITE, acao=acao, borda=True)
 
+def na_paleta(pb):
+    """Os sprites de dados/menu estao na VGA: cada cor dela vira a da paleta."""
+    troca = paleta.troca_vga(PALETA)
+    if all(a == b for a, b in troca.items()):
+        return pb
+    n, passo = pb.get_n_channels(), pb.get_rowstride()
+    w, h = pb.get_width(), pb.get_height()
+    px = bytearray(pb.get_pixels())
+    for y in range(h):
+        for o in range(y * passo, y * passo + w * n, n):
+            c = troca.get((px[o], px[o + 1], px[o + 2]))
+            if c:
+                px[o:o + 3] = bytes(c)
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(px)), pb.get_colorspace(),
+                                           pb.get_has_alpha(), 8, w, h, passo)
+
 def sprite(caminho, escala=2):
-    pb = GdkPixbuf.Pixbuf.new_from_file(caminho)
+    pb = na_paleta(GdkPixbuf.Pixbuf.new_from_file(caminho))
     return pb.scale_simple(pb.get_width() * escala, pb.get_height() * escala,
                            GdkPixbuf.InterpType.NEAREST)
 

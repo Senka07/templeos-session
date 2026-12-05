@@ -8,16 +8,16 @@ import json, os, sys, unicodedata
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import escala
+import escala, paleta
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 E = escala.E
 C = 8 * E
 
 # Kernel: BLACK BLUE GREEN CYAN RED PURPLE BROWN LTGRAY DKGRAY LTBLUE LTGREEN
-# LTCYAN LTRED LTPURPLE YELLOW WHITE (gr_palette_std em Adam/Gr/GrPalette.HC)
-PALETA = ['000000', '0000AA', '00AA00', '00AAAA', 'AA0000', 'AA00AA', 'AA5500', 'AAAAAA',
-          '555555', '5555FF', '55FF55', '55FFFF', 'FF5555', 'FF55FF', 'FFFF55', 'FFFFFF']
+# LTCYAN LTRED LTPURPLE YELLOW WHITE. O RGB de cada uma vem da paleta aplicada
+# (paleta.py; a padrao e a gr_palette_std de Adam/Gr/GrPalette.HC).
+PALETA = paleta.atual()
 (BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY,
  DKGRAY, LTBLUE, LTGREEN, LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE) = range(16)
 
@@ -33,6 +33,14 @@ for _hexa, _v in _extra.items():
     EXTRA[chr(int(_hexa, 16))] = chr(len(GLIFOS))
     GLIFOS.append(_v)
 _cache = {}
+ao_recarregar = []   # funcoes chamadas depois que a paleta muda
+
+def recarrega():
+    """Le a paleta aplicada de novo. A lista PALETA e a mesma (muda por dentro)."""
+    PALETA[:] = paleta.atual()
+    _cache.clear()
+    for f in ao_recarregar:
+        f()
 
 def rgb(cor):
     h = PALETA[cor]

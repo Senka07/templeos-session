@@ -19,6 +19,11 @@ ln -s "$HOME/.local/share/fonts" "$F/.local/share/fonts/pessoais"
 for p in "$HOME"/.local/share/icons/*; do
   case ${p##*/} in TempleOS|TempleOS-Thunar) ;; *) ln -s "$p" "$F/.local/share/icons/" ;; esac
 done
+# TEMPLEOS_PALETA_TESTE=ambar (ou outra de dados/paletas.json): o teste nasce nela
+if [ -n "$TEMPLEOS_PALETA_TESTE" ]; then
+  mkdir -p "$F/.config/templeos"
+  printf '{"paleta": "%s"}\n' "$TEMPLEOS_PALETA_TESTE" > "$F/.config/templeos/tema.json"
+fi
 sh "$D/instalar.sh" "$F" > "$T/instalar.log" 2>&1
 # wpctl falso: as teclas de volume e o Ctrl+Alt+M do teste nao mexem no som de
 # verdade (o PipeWire e um so para as duas sessoes). Anota em $T/wpctl.log.

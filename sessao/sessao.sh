@@ -63,6 +63,10 @@ printf 'Xft.dpi: 96\nXcursor.theme: TempleOS\nXcursor.size: %d\n' "$XCURSOR_SIZE
 # XSETTINGS, e o fundo.py poe o da raiz (a tela atras de tudo)
 command -v xsettingsd >/dev/null && xsettingsd -c "$TEMPLEOS_XSETTINGSD" &
 
+# Paleta (paleta.py): se o tema.json pede outra que a aplicada, gera os temas
+# de novo antes do xfwm4 e do terminal subirem. Igual, nao faz nada.
+python3 "$D/paleta.py" aplica --login
+
 # Agente de senha do polkit: sem um, montar disco no Thunar e ligar a camera
 # virtual do OBS falham sem perguntar nada. Fala com o barramento do sistema,
 # entao o D-Bus proprio da sessao nao atrapalha. O caminho muda por distro.

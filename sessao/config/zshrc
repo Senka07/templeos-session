@@ -28,3 +28,9 @@ Man() {
   (( $# )) || { print -u2 'usage: Man page [section]'; return 1 }
   python3 '@RAIZ@/sessao/leitor.py' "MP:$1${2:+($2)}" >/dev/null 2>&1 &!
 }
+
+# Paleta, Paleta ambar: lista as paletas ou troca a da sessao (sessao/paleta.py)
+Paleta() {
+  if (( $# )); then python3 '@RAIZ@/sessao/paleta.py' usa "$1"
+  else python3 '@RAIZ@/sessao/paleta.py'; fi
+}

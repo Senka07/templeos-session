@@ -2,7 +2,7 @@
 """Gera o tema de icones "TempleOS-Thunar": icones de uma cor so, no azul do texto.
 
 Base: os icones simbolicos do Adwaita (pastas, tipos de arquivo, locais,
-acoes), com toda cor trocada pelo azul (BLUE, #0000AA). Cada um sai com o nome
+acoes), com toda cor trocada pelo azul (BLUE da paleta da sessao; #0000AA na VGA). Cada um sai com o nome
 normal (o que a vista de arquivos do Thunar pede, e que o GTK desenha como esta)
 e com o nome -symbolic (o que menus e barra pedem; esses o GTK repinta com a
 cor do texto, entao ficam brancos no item selecionado).
@@ -21,7 +21,9 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'build', 'icons'),
                     'TempleOS-Thunar')
 ORIGEM = '/usr/share/icons/Adwaita/symbolic'
-AZUL = '#0000AA'
+sys.path.insert(0, os.path.join(RAIZ, 'sessao'))
+import paleta
+AZUL = '#' + paleta.para_gerar()[1]   # BLUE da paleta da sessao (paleta.py)
 
 # fill/stroke em atributo ou em style; "none" e url(#...) ficam como estao
 COR = re.compile(r'((?:fill|stroke|stop-color|color)\s*[:=]\s*["\']?)(#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|[a-z]+(?=["\';\s]))')

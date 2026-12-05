@@ -130,6 +130,19 @@ def aplica_no_wm(e=E):
                     conf_xsettingsd().encode() in cmd:
                 os.kill(int(p), signal.SIGHUP)
 
+def reinicia(argumentos=None, antes=None, e=None):
+    """exec no mesmo programa: escala nova (segue()) ou paleta nova (paleta.segue())."""
+    if antes:
+        antes()
+    args = argumentos() if argumentos else sys.argv[1:]
+    if e is not None:
+        # o que os filhos herdam (apps abertos pelos atalhos, por exemplo)
+        os.environ['XCURSOR_SIZE'] = str(tamanho_cursor(e))
+        os.environ['GTK_THEME'] = nome_tema(e)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + args)
+
 def segue(argumentos=None, antes=None):
     """Reinicia o processo (exec) quando a escala da tela mudar.
 
@@ -149,14 +162,7 @@ def segue(argumentos=None, antes=None):
         nova = da_tela()
         if nova != E:
             print('escala %d -> %d: reiniciando %s' % (E, nova, sys.argv[0]), file=sys.stderr)
-            if antes:
-                antes()
-            args = argumentos() if argumentos else sys.argv[1:]
-            # o que os filhos herdam (apps abertos pelos atalhos, por exemplo)
-            os.environ['XCURSOR_SIZE'] = str(tamanho_cursor(nova))
-            os.environ['GTK_THEME'] = nome_tema(nova)
-            sys.stderr.flush()
-            os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + args)
+            reinicia(argumentos, antes, nova)
         return False
 
     def mudou(*_):
