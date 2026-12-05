@@ -33,8 +33,9 @@ font is made of pixels, and at 1.5x the pixels in a letter would come out in two
 sizes. The status line, window frames and titles, menus, notifications, the
 cursor and the lock screen follow it. If the resolution changes enough to
 change the scale, the wallpaper, shortcuts and notification processes restart
-themselves at the new one. `TEMPLEOS_ESCALA` in `sessao.conf` fixes it at 1 to
-4. That's `sessao/escala.py`.
+themselves at the new one. `"escala"` in `tema.json` picks one yourself (see
+"Making it yours"), and `TEMPLEOS_ESCALA` in `sessao.conf` fixes it at 1 to 4
+over everything. That's `sessao/escala.py`.
 
 While the session starts, the screen shows the original's boot text, the
 lines `Kernel/KMain.HC` prints with `RawPutChar` before there's a window
@@ -460,12 +461,44 @@ the screen: on a small screen or with many CPUs the monitor drops to the next
 size that fits. On 1280x1024 with 4 CPUs, `compacto` leaves 1280x816 for the
 picture.
 
-The Thunar font size is the `font:` line near the top of the CSS in
-`thunar/gerar-tema.py`. It's 8px, one font pixel per screen pixel; 16px also
-stays sharp, anything in between gets uneven strokes. After changing it run
-`python3 thunar/gerar-tema.py ~/.local/share/themes` and `thunar -q`, and the
-next Thunar window has it. Don't edit the generated `gtk.css`, the installer
-writes over it.
+`tema.json` also has the sizes and the fonts:
+
+```json
+"escala": "auto",
+"terminal": {"fonte": "Temple Std", "tamanho": 12},
+"thunar":   {"fonte": "Temple Std", "tamanho": 8}
+```
+
+`escala` is the size of everything the session draws (frames, titles, menus,
+status line, notifications, task monitor, cursor, lock screen): `auto` or 1
+to 4. A chosen scale can go past the automatic one up to the point where half
+the original screen still fits (320x240 TempleOS pixels, so 3x on 1280x1024);
+past that it's lowered. Windows that are open when it grows are moved down
+so their title bars don't end up under the status line.
+
+`terminal` and `thunar` take any installed font, sizes in pixels (the session
+fixes 96 DPI, so 12 px is 9 pt). Temple Std is a pixel font, so only 8, 16,
+24... px give every stroke the same width; the terminal's 12 px is a
+compromise between 8, too small to read, and 16, which eats the screen. If you
+have the Ultimate Oldschool PC Font Pack installed, its `Ac437` fonts are the
+same era as the VGA palette. In the session terminal:
+
+```sh
+Fonte                                   # what's applied, and the terminal cell size
+Fonte terminal 16                       # same font, 16 px
+Fonte terminal "Ac437 IBM VGA 8x16" 16
+Fonte thunar 16
+Fonte escala 3                          # or auto
+Fonte lista vga                         # monospace fonts with "vga" in the name
+Fonte padrao                            # back to the defaults (or: Fonte padrao terminal)
+```
+
+That's `sessao/fontes.py`, which writes `tema.json` and applies it the same way
+as the palette (`paleta.py aplica` applies both): the applied choice goes to
+`fontes.json`, open terminals reload their config, Thunar restarts if it has
+no window open, and a new scale restarts the wallpaper, shortcuts,
+notifications and AutoComplete in it within two seconds. The first terminal's
+size at login is worked out from the cell of the chosen font.
 
 The code is in Portuguese, both names and comments, because it's my first
 language. The file names map like this: `fundo.py` is the wallpaper,
@@ -474,7 +507,7 @@ language. The file names map like this: `fundo.py` is the wallpaper,
 and its song files,
 `doc.py` the DolDoc-style windows, `texto.py` draws text straight from the
 glyphs, `avisos.py` is notifications, `doldoc.py` and `leitor.py` the help reader,
-`escala.py` the scale, `paleta.py` the colors, `papel.py` the wallpaper picture, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
+`escala.py` the scale, `fontes.py` the fonts and sizes, `paleta.py` the colors, `papel.py` the wallpaper picture, `autocomplete.py` and `autocomplete.zsh` the AutoComplete, `midia.py` the volume and media keys, `bandeja.py` the system tray, `lupa.py` the zoom, `grade.py` the mouse grid, `protetor.py` the screen saver
 service, `ponte-systemd.py` the systemd bridge described below, and
 `bloqueio.py` plus `trava/` the screen locker.
 
@@ -725,8 +758,9 @@ is something else entirely. Now `sessao.sh` exports its own PID before the
 
 ## Limitations
 
-The terminal keeps its 12 px font whatever the scale, so on 1440p or 4K set
-`font_size` in `sessao/config/kitty.conf` yourself. The xfwm4 window menu and
+The terminal keeps its font size whatever the scale, so on 1440p or 4K pick a
+bigger one with `Fonte terminal 24`. The help reader and the JukeBox keep the
+scale they were opened in until they're opened again. The xfwm4 window menu and
 Alt+Tab list take the scale from login time: a resolution change that changes
 the scale redraws the frames and titles at once, but those two only after
 logging in again. And in the first 90 seconds after login, when the boot

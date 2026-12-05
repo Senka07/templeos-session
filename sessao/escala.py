@@ -4,7 +4,10 @@
 O original e 640x480. A escala e o maior multiplo inteiro dessa tela que cabe
 na nossa, ate 4x: 1280x1024 e 1920x1080 dao 2x, 2560x1440 da 3x, 3840x2160
 da 4x, 1024x768 da 1x. Inteiro porque a fonte e de pixels: com 1,5x cada pixel
-do glifo sairia com um tamanho. TEMPLEOS_ESCALA (1 a 4) fixa um valor.
+do glifo sairia com um tamanho. A escala tambem pode ser escolhida ("escala"
+no tema.json, ver fontes.py), ate o tamanho em que ainda cabe meia tela do
+original (320x240): 3x numa 1280x1024. TEMPLEOS_ESCALA (1 a 4) fixa um valor
+por cima de tudo (o testar.sh usa).
 
 O que segue a escala: o texto e as janelas desenhadas pela sessao (texto.py),
 a moldura das janelas e os menus do xfwm4 (um tema por escala, ver
@@ -22,10 +25,18 @@ import os, signal, subprocess, sys, warnings
 
 MAXIMA = 4
 
+def maxima(largura, altura):
+    """A maior escala escolhida que esta tela aceita: meia tela do original."""
+    return max(1, min(largura // 320, altura // 240, MAXIMA))
+
 def calcula(largura, altura):
     fixa = os.environ.get('TEMPLEOS_ESCALA', '').strip()
     if fixa.isdigit() and int(fixa) >= 1:
         return min(int(fixa), MAXIMA)
+    import fontes
+    pedida = fontes.escala_pedida()
+    if pedida:
+        return min(pedida, maxima(largura, altura))
     return max(1, min(largura // 640, altura // 480, MAXIMA))
 
 def tamanho_tela():
@@ -139,6 +150,8 @@ def reinicia(argumentos=None, antes=None, e=None):
         # o que os filhos herdam (apps abertos pelos atalhos, por exemplo)
         os.environ['XCURSOR_SIZE'] = str(tamanho_cursor(e))
         os.environ['GTK_THEME'] = nome_tema(e)
+        # o atalhos.py desce as janelas que a moldura maior pos sob o status
+        os.environ['TEMPLEOS_ESCALA_ANTERIOR'] = str(E)
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + args)
@@ -170,6 +183,22 @@ def segue(argumentos=None, antes=None):
             pendente.append(GLib.timeout_add(300, confere))
     tela.connect('size-changed', mudou)
     tela.connect('monitors-changed', mudou)
+
+    # escala escolhida (fontes.py aplica grava o fontes.json)
+    import fontes
+    visto = []
+
+    def arquivo():
+        try:
+            m = os.stat(fontes.arq_aplicada()).st_mtime_ns
+        except OSError:
+            m = None
+        if visto and m != visto[0]:
+            mudou()
+        visto[:] = [m]
+        return True
+    arquivo()
+    GLib.timeout_add_seconds(2, arquivo)
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--sh']:

@@ -51,6 +51,11 @@ fi
 # Logo no comeco, para cobrir o resto subindo.
 [ "$TEMPLEOS_BOOT" != 0 ] && python3 "$D/boot.py" &
 
+# Tema (paleta.py e fontes.py): se o tema.json pede outra paleta, fonte ou
+# escala que a aplicada, gera os temas de novo antes do xfwm4 e do terminal
+# subirem (e antes da escala, que le a aplicada). Igual, nao faz nada.
+python3 "$D/paleta.py" aplica --login
+
 # Escala (ver escala.py): o maior multiplo de 640x480 que cabe na tela, 2x em
 # 1280x1024. Da o tema do xfwm4, o tamanho do cursor e a copia do
 # xsettingsd.conf com ele. O fundo.py acerta o resto e segue as trocas.
@@ -62,10 +67,6 @@ printf 'Xft.dpi: 96\nXcursor.theme: TempleOS\nXcursor.size: %d\n' "$XCURSOR_SIZE
 # ...isso vale para Xcursor (kitty, xfwm4, Qt); os apps GTK pedem o cursor ao
 # XSETTINGS, e o fundo.py poe o da raiz (a tela atras de tudo)
 command -v xsettingsd >/dev/null && xsettingsd -c "$TEMPLEOS_XSETTINGSD" &
-
-# Paleta (paleta.py): se o tema.json pede outra que a aplicada, gera os temas
-# de novo antes do xfwm4 e do terminal subirem. Igual, nao faz nada.
-python3 "$D/paleta.py" aplica --login
 
 # Agente de senha do polkit: sem um, montar disco no Thunar e ligar a camera
 # virtual do OBS falham sem perguntar nada. Fala com o barramento do sistema,

@@ -28,7 +28,7 @@ GLIFOS = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8.json')))
 E = 2
 C = 8 * E
 sys.path.insert(0, os.path.join(RAIZ, 'sessao'))
-import paleta
+import paleta, fontes
 CORES = paleta.para_gerar()   # a paleta da sessao (paleta.py); a VGA por padrao
 AZUL, BRANCO = paleta.rgb255(CORES[1]), paleta.rgb255(CORES[15])
 
@@ -85,7 +85,7 @@ open(os.path.join(DEST, 'gtk.css'), 'w').write(paleta.troca_hex('''\
 
 * {
   all: unset;
-  font: 8px "Temple Std";  /* 1 ponto da fonte = 1 pixel; so 8px e 16px saem nitidos */
+  @FONTE@  /* com a Temple Std: 1 ponto da fonte = 1 pixel, so 8px e 16px saem nitidos */
   -gtk-icon-style: symbolic;
   caret-color: @azul;
   -gtk-secondary-caret-color: @azul_claro;
@@ -330,5 +330,5 @@ combobox button { padding: 2px 4px 2px 8px; }
 combobox arrow { margin-left: 8px; }
 separator { min-width: 2px; min-height: 2px; background-color: @azul_claro; }
 image { -gtk-icon-shadow: none; }
-''', CORES))
+''', CORES).replace('@FONTE@', fontes.no_css(fontes.para_gerar()['thunar'])))
 print('tema em', os.path.dirname(DEST))

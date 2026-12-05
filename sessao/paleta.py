@@ -15,7 +15,8 @@ A escolha fica em ~/.config/templeos/tema.json:
 
 A aplicada fica em ~/.config/templeos/paleta.txt (16 linhas RRGGBB), e e dela
 que os programas leem: assim editar o tema.json nao deixa metade da sessao com
-uma paleta e metade com outra. `paleta.py aplica` gera de novo os temas
+uma paleta e metade com outra. O tema.json tambem tem as fontes e a escala
+(fontes.py), e `paleta.py aplica` aplica as duas coisas. `paleta.py aplica` gera de novo os temas
 (xfwm4, Thunar, icones, terminal), grava o paleta.txt e avisa quem esta
 rodando: o xfwm4 recarrega o tema, o kitty a config (SIGUSR1), o Thunar
 reinicia se nao tiver janela aberta, e fundo, atalhos, avisos e AutoComplete
@@ -33,6 +34,8 @@ import json, os, re, signal, subprocess, sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
+if AQUI not in sys.path:
+    sys.path.insert(0, AQUI)   # fontes.py; o instalar.sh roda com python3 -I
 NOMES = ('BLACK', 'BLUE', 'GREEN', 'CYAN', 'RED', 'PURPLE', 'BROWN', 'LTGRAY',
          'DKGRAY', 'LTBLUE', 'LTGREEN', 'LTCYAN', 'LTRED', 'LTPURPLE', 'YELLOW', 'WHITE')
 # gr_palette_std, Adam/Gr/GrPalette.HC
@@ -155,10 +158,15 @@ def confere(cores):
 
 # --- gerar e aplicar ----------------------------------------------------------
 
-def gera(cores, home):
-    """Temas, icones, terminal e logo do fastfetch com estas cores, num HOME."""
+def gera(cores, home, letras=None):
+    """Temas, icones, terminal e logo do fastfetch com estas cores, num HOME.
+
+    letras: as fontes (fontes.py) do terminal e do Thunar; padrao, as aplicadas.
+    """
+    import fontes
+    letras = letras or fontes.aplicada()
     cfg = pasta_config()
-    env = dict(os.environ, TEMPLEOS_PALETA=','.join(cores))
+    env = dict(os.environ, TEMPLEOS_PALETA=','.join(cores), TEMPLEOS_FONTES=json.dumps(letras))
     temas = os.path.join(home, '.local', 'share', 'themes')
     icones = os.path.join(home, '.local', 'share', 'icons')
     for script, destino in (('xfwm4/gerar-tema.py', temas), ('thunar/gerar-tema.py', temas),
@@ -168,6 +176,7 @@ def gera(cores, home):
     os.makedirs(os.path.join(cfg, 'zsh'), exist_ok=True)
     # o kitty.conf do repositorio esta na VGA
     conf = troca_hex(open(os.path.join(AQUI, 'config', 'kitty.conf')).read(), cores)
+    conf = fontes.no_kitty(conf, letras['terminal'])
     _grava(os.path.join(cfg, 'kitty.conf'),
            conf + '\nenv ZDOTDIR=%s\n' % os.path.join(cfg, 'zsh'))
     from PIL import Image
@@ -233,12 +242,13 @@ def _thunar_tem_janela():
             return True
     return False
 
-def recarrega(env_sessao):
-    """Avisa os programas da sessao que estao rodando."""
+def recarrega(env_sessao, molduras=True, kitty=True, thunar=True):
+    """Avisa os programas da sessao que estao rodando (so os que mudaram)."""
     cfg = pasta_config()
     # xfwm4: so recarrega as molduras se o nome do tema mudar; vai e volta
     q = ['xfconf-query', '-c', 'xfwm4', '-p', '/general/theme']
-    tema = subprocess.run(q, env=env_sessao, capture_output=True, text=True).stdout.strip()
+    tema = molduras and subprocess.run(q, env=env_sessao, capture_output=True,
+                                       text=True).stdout.strip()
     if tema:
         outro = 'TempleOS-1x' if tema != 'TempleOS-1x' else 'TempleOS'
         subprocess.run(q + ['-s', outro], env=env_sessao)
@@ -246,12 +256,12 @@ def recarrega(env_sessao):
     # kitty le a config de novo com SIGUSR1; so os da sessao (--config dela)
     conf = os.path.join(cfg, 'kitty.conf').encode()
     for pid, cmd in _processos():
-        if cmd and os.path.basename(cmd[0]) == b'kitty' and conf in cmd:
+        if kitty and cmd and os.path.basename(cmd[0]) == b'kitty' and conf in cmd:
             os.kill(pid, signal.SIGUSR1)
     # Thunar: o GTK so le o CSS ao subir. Sem janela aberta, reinicia o daemon.
-    if any(cmd and os.path.basename(cmd[0]) == b'thunar' for _, cmd in _processos()):
+    if thunar and any(cmd and os.path.basename(cmd[0]) == b'thunar' for _, cmd in _processos()):
         if _thunar_tem_janela():
-            print('Thunar com janela aberta: fica com as cores antigas ate ser fechado e '
+            print('Thunar com janela aberta: fica com o tema antigo ate ser fechado e '
                   'aberto de novo (thunar -q).')
         else:
             env = {k: v for k, v in env_sessao.items() if k != 'GTK_THEME'}
@@ -261,26 +271,51 @@ def recarrega(env_sessao):
                              stderr=subprocess.DEVNULL)
 
 def aplica(login=False, home=None, forcar=False):
-    """Gera tudo com a paleta do tema.json, grava paleta.txt e avisa a sessao.
+    """Aplica o tema.json: paleta e fontes (fontes.py). Gera o que mudou, grava
+    paleta.txt e fontes.json e avisa a sessao.
 
-    login=True (sessao.sh): so gera se a paleta mudou desde a ultima vez, e
-    nao avisa ninguem (ainda nao ha nada rodando).
+    login=True (sessao.sh): so gera se algo mudou desde a ultima vez, e nao
+    avisa ninguem (ainda nao ha nada rodando). Com erro no tema.json, o login
+    segue com o padrao da parte errada; fora dele, nada muda.
     """
+    import fontes
     try:
-        cores = calcula(le_tema())
-    except (ValueError, json.JSONDecodeError) as e:
+        tema = le_tema()
+    except json.JSONDecodeError as e:
+        print('tema: %s: %s' % (arq_tema(), e), file=sys.stderr)
+        if not login:
+            return False
+        tema = {}
+    try:
+        cores = calcula(tema)
+    except ValueError as e:
         print('paleta: %s: %s' % (arq_tema(), e), file=sys.stderr)
         if not login:
             return False
         cores = list(VGA)
-    if login and not forcar and _le_aplicada() == cores:
-        return True
-    gera(cores, home or os.path.expanduser('~'))
-    _grava(arq_aplicada(), '\n'.join(cores) + '\n')
-    if not login:
+    try:
+        letras = fontes.calcula(tema)
+    except ValueError as e:
+        print('fontes: %s: %s' % (arq_tema(), e), file=sys.stderr)
+        if not login:
+            return False
+        letras = fontes.aplicada() if os.path.exists(fontes.arq_aplicada()) else fontes.PADRAO
+    antes = fontes.aplicada() if os.path.exists(fontes.arq_aplicada()) else None
+    novas_cores = _le_aplicada() != cores
+    novo = {k: antes is None or antes[k] != letras[k] for k in fontes.LETRAS}
+    if forcar or novas_cores or any(novo.values()):
+        gera(cores, home or os.path.expanduser('~'), letras)
+    elif not login and antes == letras:
+        print('(nada mudou)')
+    if forcar or novas_cores:
+        _grava(arq_aplicada(), '\n'.join(cores) + '\n')
+    if forcar or antes != letras:
+        fontes.grava_aplicada(letras)   # a escala vale daqui (escala.segue)
+    if not login and (novas_cores or any(novo.values())):
         env = ambiente_da_sessao()
         if env:
-            recarrega(env)
+            recarrega(env, molduras=novas_cores, kitty=novas_cores or novo['terminal'],
+                      thunar=novas_cores or novo['thunar'])
         else:
             print('(a sessao TempleOS nao esta rodando neste DISPLAY: vale no proximo login)')
     return True

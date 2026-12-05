@@ -38,7 +38,7 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, deus, bloqueio, psalmody, midia, escala, paleta
+import x11, deus, bloqueio, psalmody, midia, escala, paleta, fontes
 from doc import Doc, trecho, link, botao, sprite
 from texto import C, RAIZ, BLUE, GREEN, RED, WHITE, LTBLUE
 
@@ -581,7 +581,10 @@ class PersonalMenu(Doc):
             self.present_with_time(Gdk.CURRENT_TIME)
 
 # ---------------------------------------------------------------- arranjo inicial
-CELULA_TERM = 12   # px por celula do kitty: font_size 9.0 a 96 DPI (config/kitty.conf)
+def celula_term():
+    """(largura, altura) da celula do kitty com a fonte aplicada (fontes.py):
+    12x13 com a Temple Std a 12 px. Medida a cada arranjo, porque muda ao vivo."""
+    return fontes.celula(fontes.aplicada()['terminal'])
 MENU_LARGURA = 40 * C # moldura do PersonalMenu (4 x 9 caracteres + bordas)
 
 def arranjo_inicial(menu):
@@ -612,11 +615,30 @@ def tamanho_tela():
         return t.get_width(), t.get_height()
 
 def geometria(w, h):
-    lado = w - MENU_LARGURA >= 40 * CELULA_TERM + 2 * C
+    cw, ch = celula_term()
+    lado = w - MENU_LARGURA >= 40 * cw + 2 * C
     x = MENU_LARGURA if lado else 0
-    cols = max(20, (w - x - 2 * C) // CELULA_TERM)
-    linhas = max(10, (h * 3 // 4 - 3 * C) // CELULA_TERM)
+    cols = max(20, (w - x - 2 * C) // cw)
+    linhas = max(10, (h * 3 // 4 - 3 * C) // ch)
     return lado, x, cols, linhas
+
+def desce_janelas():
+    """Depois de trocar a escala ao vivo: a moldura das janelas abertas muda de
+    tamanho e o xfwm4 mantem o cliente onde estava, entao uma barra de titulo
+    maior sobe para baixo da linha de status. Desce so essas, ate logo abaixo
+    do status (C, a altura dele nesta escala)."""
+    tela = Gdk.Display.get_default()
+    for j in x11.janelas_normais():
+        borda = x11.propriedade(j, '_NET_FRAME_EXTENTS')   # esq, dir, cima, baixo
+        if len(borda) != 4:
+            continue
+        g = GdkX11.X11Window.foreign_new_for_display(tela, j)
+        _, x, y = g.get_origin()
+        if y - borda[2] < C:
+            # gravidade estatica (10), so x e y: as coordenadas sao do cliente
+            x11.mensagem_raiz(j, '_NET_MOVERESIZE_WINDOW', 10 | 0x3 << 8 | 2 << 12,
+                              x, C + borda[2], 0, 0)
+    return False
 
 REARRANJO_S = 90
 
@@ -642,8 +664,9 @@ def segue_resolucao(menu, boot):
         if j:
             g = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), j)
             _, _, w, h = g.get_geometry()  # cliente, com o padding do kitty
-            w += (cols - boot['cols']) * CELULA_TERM
-            h += (linhas - boot['linhas']) * CELULA_TERM
+            cw, ch = celula_term()
+            w += (cols - boot['cols']) * cw
+            h += (linhas - boot['linhas']) * ch
             # gravidade estatica (10): x,y sao do cliente, como o --position
             flags = 10 | 0xF << 8 | 2 << 12
             x11.mensagem_raiz(j, '_NET_MOVERESIZE_WINDOW', flags, x + C, 2 * C, w, h)
@@ -670,6 +693,9 @@ def main():
         return ([a for a in sys.argv[1:] if a not in ('--sem-arranjo', '--mostra-menu')]
                 + ['--sem-arranjo'] + (['--mostra-menu'] if menu.get_visible() else []))
     escala.segue(argumentos_novos)
+    if os.environ.pop('TEMPLEOS_ESCALA_ANTERIOR', ''):
+        # da tempo do fundo.py trocar o tema do xfwm4 para o da escala nova
+        GLib.timeout_add(1500, desce_janelas)
     paleta.segue(argumentos_novos)   # paleta nova (paleta.py aplica): o mesmo
 
     C_A = x11.CTRL | x11.ALT

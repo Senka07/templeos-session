@@ -38,3 +38,7 @@ Paleta() {
 # Fundo ~/img.png [traco|cores|livre]: papel de parede (sessao/papel.py);
 # Fundo nenhum volta ao azul, Fundo sozinho mostra o atual
 Fundo() { python3 '@RAIZ@/sessao/papel.py' "$@" }
+
+# Fonte: o que esta aplicado; Fonte terminal [NOME] 16, Fonte thunar 8,
+# Fonte escala auto|1..4, Fonte lista [trecho], Fonte padrao (sessao/fontes.py)
+Fonte() { python3 '@RAIZ@/sessao/fontes.py' "$@" }
