@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Canal xfwm4 da sessao TempleOS (lido pelo xfconfd proprio da sessao). -->
+<!-- xfwm4 channel of the TempleOS session (read by the session's own xfconfd). -->
 <channel name="xfwm4" version="1.0">
   <property name="general" type="empty">
     <property name="theme" type="string" value="TempleOS"/>
     <property name="title_font" type="string" value="Temple Std 12"/>
     <property name="title_alignment" type="string" value="center"/>
     <property name="button_layout" type="string" value="O|C"/>
-    <!-- Compositor ligado: sem ele a Steam (CEF, NVIDIA) abre a janela mas nao
-         pinta: fica a imagem velha do que estava atras e parece que a tela
-         congelou. Sombras e zoom desligados para o visual e as teclas ficarem
-         iguais a sem compositor. -->
+    <!-- Compositor on: without it Steam (CEF, NVIDIA) opens the window but
+         doesn't paint it: the old image of what was behind stays and the
+         screen looks frozen. Shadows and zoom off so the look and the keys
+         stay the same as without a compositor. -->
     <property name="use_compositing" type="bool" value="true"/>
     <property name="show_frame_shadow" type="bool" value="false"/>
     <property name="show_popup_shadow" type="bool" value="false"/>
     <property name="show_dock_shadow" type="bool" value="false"/>
     <property name="zoom_desktop" type="bool" value="false"/>
-    <!-- Areas de trabalho com nome de unidade do TempleOS. Trocar: Ctrl+F1..F4,
-         Ctrl+Alt+setas (padroes do xfwm4) ou clicando na letra da linha de status. -->
+    <!-- Workspaces named like TempleOS drives. Switching: Ctrl+F1..F4,
+         Ctrl+Alt+arrows (xfwm4's defaults) or clicking the letter in the status line. -->
     <property name="workspace_count" type="int" value="4"/>
     <property name="workspace_names" type="array">
       <value type="string" value="C:"/>

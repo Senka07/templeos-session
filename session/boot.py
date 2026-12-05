@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Tela de boot: o texto que o kernel do original escreve antes da area de trabalho.
+"""Boot screen: the text the original's kernel writes before the desktop.
 
-Kernel/KMain.HC, depois do LBts(&sys_run_level,RLf_RAW), escreve direto na
-tela com RawPutChar (Kernel/Display.HC): branco sobre preto, fonte 8x8, sem
-cor nem comandos DolDoc (os $FG$ do DrvRep somem), tab ate a proxima coluna
-multipla de 8. A ordem e a dele:
+Kernel/KMain.HC, after LBts(&sys_run_level,RLf_RAW), writes straight to the
+screen with RawPutChar (Kernel/Display.HC): white on black, 8x8 font, with no
+color or DolDoc commands (DrvRep's $FG$ vanish), tab to the next column that
+is a multiple of 8. The order is its own:
 
-    TempleOS V5.030   <data e hora em que o kernel foi compilado>
+    TempleOS V5.030   <date and time the kernel was compiled>
     Enable IRQ's
     DskChg(':');
     Defined Drives:   (DrvRep, Kernel/BlkDev/DskDrv.HC)
     MultiCore Start
     Loading Compiler
 
-e entao o StartOS.HC compila o resto calado ate a area de trabalho aparecer.
-Aqui os dados sao os do Linux: a data de compilacao do kernel que esta
-rodando e os discos montados, com letras como no prompt (C: e a raiz).
+and then StartOS.HC compiles the rest quietly until the desktop shows up.
+Here the data is Linux's: the build date of the running kernel and the
+mounted disks, with letters as in the prompt (C: is the root).
 
-A janela fica por cima de tudo ate o fundo.py aparecer (e um tempo minimo,
-para dar para ler), no maximo MAXIMO_S. Um clique fecha antes.
-TEMPLEOS_BOOT=0 no sessao.conf desliga.
+The window stays above everything until background.py shows up (and a
+minimum time, so it can be read), at most MAXIMUM_S. A click closes it
+earlier. TEMPLEOS_BOOT=0 in session.conf turns it off.
 """
 import datetime, email.utils, json, os, subprocess, sys, time
 
@@ -29,110 +29,110 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from texto import C, BLACK, WHITE, escreve, para_glifos
+from text import C, BLACK, WHITE, write, to_glyphs
 import x11
 
-VERSAO = 5.030      # sys_os_version, Kernel/KGlbls.HC
-MINIMO_S = 2.2      # para dar tempo de ler; o original leva mais ou menos isso numa VM
-MAXIMO_S = 12
+VERSION = 5.030     # sys_os_version, Kernel/KGlbls.HC
+MINIMUM_S = 2.2     # time to read it; the original takes about that in a VM
+MAXIMUM_S = 12
 
-# DefineLstLoad("ST_DRV_TYPES", ...) em Kernel/KDefine.HC; o que o original nao
-# conhece sai com o nome do Linux em maiusculas, como os dele
+# DefineLstLoad("ST_DRV_TYPES", ...) in Kernel/KDefine.HC; what the original
+# doesn't know comes out with the Linux name in capitals, like its own
 FS = {'vfat': 'FAT32', 'ntfs': 'NTFS', 'ntfs3': 'NTFS', 'iso9660': 'ISO9660'}
 # ST_BLKDEV_TYPES
-TRANSPORTE = {'sata': 'ATA', 'ata': 'ATA', 'pata': 'ATA', 'nvme': 'NVME', 'usb': 'USB',
-              'scsi': 'ATA', 'mmc': 'MMC', 'virtio': 'VIRTIO'}
+TRANSPORT = {'sata': 'ATA', 'ata': 'ATA', 'pata': 'ATA', 'nvme': 'NVME', 'usb': 'USB',
+             'scsi': 'ATA', 'mmc': 'MMC', 'virtio': 'VIRTIO'}
 
-def data_kernel():
-    """sys_compile_time: aqui, quando o kernel Linux rodando foi compilado."""
+def kernel_date():
+    """sys_compile_time: here, when the running Linux kernel was compiled."""
     try:
         v = open('/proc/sys/kernel/version').read()
         # "#1 SMP PREEMPT_DYNAMIC Tue, 24 Nov 2026 04:08:01 +0000"
-        partes = v.split()
-        for i in range(len(partes)):
+        parts = v.split()
+        for i in range(len(parts)):
             try:
-                return email.utils.parsedate_to_datetime(' '.join(partes[i:])).astimezone()
+                return email.utils.parsedate_to_datetime(' '.join(parts[i:])).astimezone()
             except (TypeError, ValueError, IndexError):
                 continue
     except OSError:
         pass
     return datetime.datetime.now()
 
-def setor(nome, arquivo):
+def sectors(name, field):
     try:
-        return int(open('/sys/class/block/%s/%s' % (nome, arquivo)).read()) * 512
+        return int(open('/sys/class/block/%s/%s' % (name, field)).read()) * 512
     except (OSError, ValueError):
         return None
 
-def discos():
-    """Sistemas de arquivos montados, a raiz primeiro (e a letra C, o ':' do boot)."""
+def disks():
+    """Mounted filesystems, the root first (it's letter C, the boot's ':')."""
     try:
         r = subprocess.run(['lsblk', '-J', '-o',
                             'NAME,FSTYPE,MODEL,TRAN,MAJ:MIN,TYPE,MOUNTPOINTS,PKNAME,PARTN'],
                            capture_output=True, text=True, timeout=3)
-        arvore = json.loads(r.stdout)['blockdevices']
+        tree = json.loads(r.stdout)['blockdevices']
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
         return []
-    lista = []
+    found = []
 
-    def anda(nos, pai):
-        for n in nos:
-            n['_pai'] = pai
-            pontos = [p for p in (n.get('mountpoints') or []) if p and p != '[SWAP]']
-            if pontos and n.get('fstype') and n.get('type') not in ('loop', 'rom', 'zram'):
-                n['_ponto'] = '/' if '/' in pontos else sorted(pontos)[0]
-                lista.append(n)
-            anda(n.get('children') or [], n)
-    anda(arvore, None)
-    lista.sort(key=lambda n: n['_ponto'] != '/')   # estavel: o resto segue o lsblk
+    def walk(nodes, parent):
+        for n in nodes:
+            n['_parent'] = parent
+            points = [p for p in (n.get('mountpoints') or []) if p and p != '[SWAP]']
+            if points and n.get('fstype') and n.get('type') not in ('loop', 'rom', 'zram'):
+                n['_point'] = '/' if '/' in points else sorted(points)[0]
+                found.append(n)
+            walk(n.get('children') or [], n)
+    walk(tree, None)
+    found.sort(key=lambda n: n['_point'] != '/')   # stable: the rest follows lsblk
 
-    def do_disco(n, campo):
+    def of_disk(n, field):
         while n is not None:
-            if n.get(campo):
-                return n[campo]
-            n = n['_pai']
+            if n.get(field):
+                return n[field]
+            n = n['_parent']
         return ''
 
-    saida = []
-    for i, n in enumerate(lista[:24]):
-        # %C e a letra; a marca de boot (':') o original so usa no DrvRep de
-        # outros comandos, aqui a raiz ja e o C
-        letra = chr(ord('C') + i)
+    out = []
+    for i, n in enumerate(found[:24]):
+        # %C is the letter; the boot mark (':') the original only uses in
+        # other commands' DrvRep, here the root already is C
+        letter = chr(ord('C') + i)
         fs = FS.get(n['fstype'], n['fstype'].upper())
-        tipo = TRANSPORTE.get(do_disco(n, 'tran'), 'UNKNOWN')
+        kind = TRANSPORT.get(of_disk(n, 'tran'), 'UNKNOWN')
         try:
-            maior, menor = (int(x) for x in n['maj:min'].split(':'))
+            major, minor = (int(x) for x in n['maj:min'].split(':'))
         except (KeyError, ValueError):
-            maior = menor = 0
-        unidade = int(n.get('partn') or 0)
-        # "%C %-8Z %-10Z %04X %04X %02X": letra, sistema de arquivos, tipo de
-        # dispositivo, as duas portas ATA e a unidade. Sem portas no Linux:
-        # maior e menor do dispositivo, e o numero da particao.
-        saida.append('%s %-8s %-10s %04X %04X %02X' % (letra, fs[:8], tipo, maior, menor, unidade))
-        modelo = do_disco(n, 'model').strip()
-        if modelo:
-            saida.append('Model#:%s' % modelo)
-        inicio = setor(n['name'], 'start') or 0
-        tamanho = setor(n['name'], 'size') or 0
-        saida.append('%016X-%016X' % (inicio, inicio + max(tamanho, 1) - 1))
-    return saida
+            major = minor = 0
+        unit = int(n.get('partn') or 0)
+        # "%C %-8Z %-10Z %04X %04X %02X": letter, filesystem, device kind,
+        # the two ATA ports and the unit. No ports on Linux: the device's
+        # major and minor, and the partition number.
+        out.append('%s %-8s %-10s %04X %04X %02X' % (letter, fs[:8], kind, major, minor, unit))
+        model = of_disk(n, 'model').strip()
+        if model:
+            out.append('Model#:%s' % model)
+        start = sectors(n['name'], 'start') or 0
+        size = sectors(n['name'], 'size') or 0
+        out.append('%016X-%016X' % (start, start + max(size, 1) - 1))
+    return out
 
-def texto_boot():
-    """As linhas, cada uma com quanto tempo o original levaria ate a proxima."""
-    d = data_kernel()
-    linhas = [('TempleOS V%5.3f\t%s %s' % (VERSAO, d.strftime('%m/%d/%y'), d.strftime('%H:%M:%S')), 0),
-              ('', 0.25),                 # TimersInit, IntsInit
-              ("Enable IRQ's", 0.2),      # Busy(2000), IntInit2, TimeCal, BlkDevsInitAll
-              ("DskChg(':');", 0.05),
-              ('', 0), ('Defined Drives:', 0)]
-    linhas += [(l, 0.02) for l in discos()]
-    linhas += [('Home Dir:"C:/Home"', 0.15),
-               ('MultiCore Start', 0), ('', 0.25),
-               ('Loading Compiler', 0)]
-    return linhas
+def boot_text():
+    """The lines, each with how long the original would take until the next."""
+    d = kernel_date()
+    lines = [('TempleOS V%5.3f\t%s %s' % (VERSION, d.strftime('%m/%d/%y'), d.strftime('%H:%M:%S')), 0),
+             ('', 0.25),                 # TimersInit, IntsInit
+             ("Enable IRQ's", 0.2),      # Busy(2000), IntInit2, TimeCal, BlkDevsInitAll
+             ("DskChg(':');", 0.05),
+             ('', 0), ('Defined Drives:', 0)]
+    lines += [(l, 0.02) for l in disks()]
+    lines += [('Home Dir:"C:/Home"', 0.15),
+              ('MultiCore Start', 0), ('', 0.25),
+              ('Loading Compiler', 0)]
+    return lines
 
-def expande_tab(s):
-    """Como o RawPutChar: um espaco e mais ate a coluna ser multipla de 8."""
+def expand_tab(s):
+    """Like RawPutChar: one space and more until the column is a multiple of 8."""
     r = ''
     for ch in s:
         if ch == '\t':
@@ -143,85 +143,85 @@ def expande_tab(s):
             r += ch
     return r
 
-def fundo_no_ar():
-    """Se o fundo.py ja pintou a tela uma vez: ele poe o PID dele nesta
-    propriedade da raiz. Estar na lista de janelas nao basta, a primeira
-    pintura pode levar mais de um segundo. O PID tem de ser de um fundo.py
-    vivo: a propriedade sobra de uma sessao anterior no mesmo X."""
-    for pid in x11.propriedade(x11.RAIZ, '_TEMPLEOS_FUNDO_PINTADO')[:1]:
+def background_up():
+    """Whether background.py already painted the screen once: it puts its PID
+    in this root property. Being in the window list isn't enough, the first
+    painting may take more than a second. The PID has to be of a live
+    background.py: the property is left over from a previous session on the same X."""
+    for pid in x11.get_property(x11.ROOT, '_TEMPLEOS_BACKGROUND_PAINTED')[:1]:
         try:
-            return b'fundo.py' in open('/proc/%d/cmdline' % pid, 'rb').read()
+            return b'background.py' in open('/proc/%d/cmdline' % pid, 'rb').read()
         except OSError:
             pass
     return False
 
 class Boot(Gtk.Window):
-    def __init__(self, linhas):
-        # POPUP = override-redirect: o xfwm4 nao poe moldura nem mexe nela
+    def __init__(self, lines):
+        # POPUP = override-redirect: xfwm4 neither frames nor touches it
         super().__init__(type=Gtk.WindowType.POPUP)
         self.set_app_paintable(True)
-        self.pendentes = [(expande_tab(t), espera) for t, espera in linhas]
-        self.escritas = []
-        self.inicio = time.monotonic()
-        self.pronto_em = None
-        self.cobre_tela()
+        self.pending = [(expand_tab(t), wait) for t, wait in lines]
+        self.written = []
+        self.start = time.monotonic()
+        self.ready_at = None
+        self.cover_screen()
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('button-press-event', lambda *_: Gtk.main_quit())
-        self.connect('draw', self.desenha)
-        GLib.idle_add(self.proxima)
-        GLib.timeout_add(100, self.confere)
+        self.connect('draw', self.draw)
+        GLib.idle_add(self.next_line)
+        GLib.timeout_add(100, self.check)
 
-    def cobre_tela(self):
-        tela = Gdk.Screen.get_default()
+    def cover_screen(self):
+        screen = Gdk.Screen.get_default()
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            w, h = tela.get_width(), tela.get_height()
+            w, h = screen.get_width(), screen.get_height()
         self.move(0, 0)
         self.resize(w, h)
         self.set_default_size(w, h)
 
-    def proxima(self):
-        if not self.pendentes:
+    def next_line(self):
+        if not self.pending:
             return False
-        texto, espera = self.pendentes.pop(0)
-        self.escritas.append(texto)
+        text, wait = self.pending.pop(0)
+        self.written.append(text)
         self.queue_draw()
-        if self.pendentes:
-            GLib.timeout_add(max(1, int(espera * 1000)), self.proxima)
+        if self.pending:
+            GLib.timeout_add(max(1, int(wait * 1000)), self.next_line)
         return False
 
-    def confere(self):
-        # Janela nova de app ou a moldura do xfwm4 entram por cima: volta ao topo
+    def check(self):
+        # A new app window or xfwm4's frame come in on top: back to the top
         if self.get_window():
             self.get_window().raise_()
-        self.cobre_tela()   # a resolucao pode mudar no meio do boot
-        agora = time.monotonic() - self.inicio
-        if self.pronto_em is None and not self.pendentes and fundo_no_ar():
-            self.pronto_em = agora
-        # um instante depois de o fundo aparecer, para ele ja ter pintado
-        if (self.pronto_em is not None and agora >= max(MINIMO_S, self.pronto_em + 0.4)) \
-                or agora >= MAXIMO_S:
+        self.cover_screen()   # the resolution may change in the middle of the boot
+        now = time.monotonic() - self.start
+        if self.ready_at is None and not self.pending and background_up():
+            self.ready_at = now
+        # a moment after the background shows up, so it has already painted
+        if (self.ready_at is not None and now >= max(MINIMUM_S, self.ready_at + 0.4)) \
+                or now >= MAXIMUM_S:
             Gtk.main_quit()
             return False
         return True
 
-    def desenha(self, _w, cr):
+    def draw(self, _w, cr):
         cr.set_source_rgb(0, 0, 0)
         cr.paint()
-        linhas = self.get_allocated_height() // C
-        visiveis = self.escritas[-linhas:] if linhas > 0 else []
-        for i, t in enumerate(visiveis):
+        rows = self.get_allocated_height() // C
+        visible = self.written[-rows:] if rows > 0 else []
+        for i, t in enumerate(visible):
             if t:
-                escreve(cr, 0, i, para_glifos(t), WHITE, BLACK)
+                write(cr, 0, i, to_glyphs(t), WHITE, BLACK)
         return True
 
 def main():
-    if '--texto' in sys.argv:   # sem janela, para conferir
-        for t, _ in texto_boot():
-            print(expande_tab(t))
+    if '--text' in sys.argv:   # without a window, for checking
+        for t, _ in boot_text():
+            print(expand_tab(t))
         return
-    Boot(texto_boot()).show_all()
+    Boot(boot_text()).show_all()
     Gtk.main()
 
 if __name__ == '__main__':

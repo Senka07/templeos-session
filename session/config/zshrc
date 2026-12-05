@@ -1,5 +1,5 @@
-# zsh da sessao TempleOS: carrega o ~/.zshrc de sempre e so troca o prompt
-# pelo do original ("C:/Home>"). O kitty da sessao aponta ZDOTDIR para ca.
+# zsh of the TempleOS session: loads the usual ~/.zshrc and only swaps the
+# prompt for the original's ("C:/Home>"). The session's kitty points ZDOTDIR here.
 ZDOTDIR=$HOME
 [[ -f $HOME/.zshrc ]] && source $HOME/.zshrc
 setopt PROMPT_SUBST
@@ -8,41 +8,41 @@ templeos_dir() {
   [[ $p == $HOME* ]] && p=/Home${p#$HOME}
   print -r -- "C:$p"
 }
-PROMPT='%F{4}$(templeos_dir)>%f'   # azul do TempleOS; o resto do texto e preto
+PROMPT='%F{4}$(templeos_dir)>%f'   # TempleOS blue; the rest of the text is black
 RPROMPT=''
 
-# Primeiro terminal da sessao: o cabecalho, como a tela de boas-vindas do original.
-if [[ -n $TEMPLEOS_BOAS_VINDAS ]]; then
-  unset TEMPLEOS_BOAS_VINDAS
+# The session's first terminal: the header, like the original's welcome screen.
+if [[ -n $TEMPLEOS_WELCOME ]]; then
+  unset TEMPLEOS_WELCOME
   fastfetch -c "$TEMPLEOS_CFG/fastfetch.jsonc"
 fi
-# A config normal do fastfetch tem logo ao lado dos dados e nao cabe em 50 colunas
+# fastfetch's normal config has the logo beside the data and doesn't fit in 50 columns
 alias fastfetch='fastfetch -c "$TEMPLEOS_CFG/fastfetch.jsonc"'
 
-# AutoComplete do original: a janela no canto, Ctrl+F1..F10 e Ctrl+0..9
-[[ -r '@RAIZ@/sessao/autocomplete.zsh' ]] && source '@RAIZ@/sessao/autocomplete.zsh'
+# The original's AutoComplete: the window in the corner, Ctrl+F1..F10 and Ctrl+0..9
+[[ -r '@ROOT@/session/autocomplete.zsh' ]] && source '@ROOT@/session/autocomplete.zsh'
 
-# Man ls, Man printf 3: a man page no leitor DolDoc, como a ajuda do original.
-# O man de sempre continua o mesmo.
+# Man ls, Man printf 3: the man page in the DolDoc reader, like the original's help.
+# The usual man stays the same.
 Man() {
   (( $# )) || { print -u2 'usage: Man page [section]'; return 1 }
-  python3 '@RAIZ@/sessao/leitor.py' "MP:$1${2:+($2)}" >/dev/null 2>&1 &!
+  python3 '@ROOT@/session/reader.py' "MP:$1${2:+($2)}" >/dev/null 2>&1 &!
 }
 
-# Paleta, Paleta ambar: lista as paletas ou troca a da sessao (sessao/paleta.py)
-Paleta() {
+# Palette, Palette amber: lists the palettes or switches the session's (session/palette.py)
+Palette() {
   case $1 in
-    '') python3 '@RAIZ@/sessao/paleta.py' ;;
-    -h|--help|ajuda) python3 '@RAIZ@/sessao/paleta.py' --help ;;
-    *) python3 '@RAIZ@/sessao/paleta.py' usa "$1" ;;
+    '') python3 '@ROOT@/session/palette.py' ;;
+    -h|--help|help) python3 '@ROOT@/session/palette.py' --help ;;
+    *) python3 '@ROOT@/session/palette.py' use "$1" ;;
   esac
 }
 
-# Fundo ~/img.png [traco|cores|livre]: papel de parede (sessao/papel.py);
-# Fundo nenhum volta ao azul, Fundo sozinho mostra o atual.
-# Fundo, Paleta e Fonte aceitam --help.
-Fundo() { python3 '@RAIZ@/sessao/papel.py' "$@" }
+# Wallpaper ~/img.png [lineart|colors|original]: the wallpaper (session/wallpaper.py);
+# Wallpaper none goes back to the blue, Wallpaper alone shows the current one.
+# Wallpaper, Palette and Font take --help.
+Wallpaper() { python3 '@ROOT@/session/wallpaper.py' "$@" }
 
-# Fonte: o que esta aplicado; Fonte terminal [NOME] 16, Fonte thunar 8,
-# Fonte escala auto|1..4, Fonte lista [trecho], Fonte padrao (sessao/fontes.py)
-Fonte() { python3 '@RAIZ@/sessao/fontes.py' "$@" }
+# Font: what is applied; Font terminal [NAME] 16, Font thunar 8,
+# Font scale auto|1..4, Font list [text], Font default (session/fonts.py)
+Font() { python3 '@ROOT@/session/fonts.py' "$@" }

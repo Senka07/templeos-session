@@ -1,9 +1,9 @@
-// fastfetch da sessao TempleOS (so no primeiro terminal). Logo em cima: o
-// terminal tem 50 colunas e nao cabem logo e dados lado a lado. O logo e o sprite
-// de Demo/AcctExample/TOS/TOSTheme.HC, centrado em 324x48: 27 celulas de 12px de
-// largura, entao o kitty nao reescala. Sem "height": a celula tem 13px de altura e
-// ele esticaria o sprite. O logo vem na paleta da sessao (sessao/paleta.py) e
-// @CFG@ e trocado pelo instalar.sh.
+// fastfetch of the TempleOS session (only in the first terminal). Logo on top:
+// the terminal has 50 columns and logo and data don't fit side by side. The logo
+// is the sprite from Demo/AcctExample/TOS/TOSTheme.HC, centered in 324x48: 27
+// cells 12px wide, so kitty doesn't rescale it. No "height": the cell is 13px
+// tall and it would stretch the sprite. The logo comes in the session's palette
+// (session/palette.py) and @CFG@ is replaced by install.sh.
 {
   "logo": {
     "type": "kitty-direct",
@@ -15,7 +15,7 @@
   "display": {
     "separator": " ",
     "color": { "keys": "red", "title": "blue", "output": "blue" },
-    // O amarelo claro padrao some no fundo branco
+    // The default light yellow vanishes on the white background
     "percent": { "color": { "green": "green", "yellow": "yellow", "red": "red" } }
   },
   "modules": [

@@ -1,27 +1,27 @@
 {
-  "_comment": "PersonalMenu. sprite: file in dados/menu. cmd: shell command ($TERM is the session terminal); entries whose program is not installed are hidden. acao: hino (God Song) | jukebox (hymns) | passagem (God Passage) | ascii | biblia (Bible) | sair (Log Out). Edit the copy in ~/.config/templeos/.",
-  "cabecalho": {"sprite": "TempleOS.png", "cmd": "qemu-system-x86_64 -accel kvm -accel tcg -m 1024 -smp 2 -cdrom \"$TEMPLEOS_RAIZ/iso/TempleOS.ISO\" -boot d -audiodev pa,id=snd0 -machine pcspk-audiodev=snd0 -name TempleOS"},
-  "icones": [
-    {"sprite": "Term.png",      "rotulo": "Term",      "cmd": "$TERM"},
-    {"sprite": "Titanium.png",  "rotulo": "Firefox",   "cmd": "firefox"},
-    {"sprite": "Wenceslas.png", "rotulo": "Thunar",    "cmd": "thunar"},
-    {"sprite": "Vocab.png",     "rotulo": "Editor",    "cmd": "mousepad"},
-    {"sprite": "FlatTops.png",  "rotulo": "Steam",     "cmd": "steam"},
-    {"sprite": "Talons.png",    "rotulo": "Discord",   "cmd": "discord"},
-    {"sprite": "Digits.png",    "rotulo": "Krita",     "cmd": "krita"},
-    {"sprite": "Budget.png",    "rotulo": "Calc",      "cmd": "libreoffice --calc"},
-    {"sprite": "JukeBox.png",   "rotulo": "JukeBox",   "acao": "jukebox"},
-    {"sprite": "XCaliber.png",  "rotulo": "VLC",       "cmd": "vlc"},
-    {"sprite": "BigGuns.png",   "rotulo": "OBS",       "cmd": "obs"},
-    {"sprite": "Logic.png",     "rotulo": "btop",      "cmd": "$TERM btop"},
-    {"sprite": "Psalmody.png",  "rotulo": "Psalmody",  "acao": "hino"}
+  "_comment": "PersonalMenu. sprite: file in data/menu. cmd: shell command ($TERM is the session terminal); entries whose program is not installed are hidden. action: godsong (God Song) | jukebox (hymns) | passage (God Passage) | ascii | bible (Bible) | help (help reader) | logout (Log Out). Edit the copy in ~/.config/templeos/.",
+  "header": {"sprite": "TempleOS.png", "cmd": "qemu-system-x86_64 -accel kvm -accel tcg -m 1024 -smp 2 -cdrom \"$TEMPLEOS_ROOT/iso/TempleOS.ISO\" -boot d -audiodev pa,id=snd0 -machine pcspk-audiodev=snd0 -name TempleOS"},
+  "icons": [
+    {"sprite": "Term.png",      "label": "Term",      "cmd": "$TERM"},
+    {"sprite": "Titanium.png",  "label": "Firefox",   "cmd": "firefox"},
+    {"sprite": "Wenceslas.png", "label": "Thunar",    "cmd": "thunar"},
+    {"sprite": "Vocab.png",     "label": "Editor",    "cmd": "mousepad"},
+    {"sprite": "FlatTops.png",  "label": "Steam",     "cmd": "steam"},
+    {"sprite": "Talons.png",    "label": "Discord",   "cmd": "discord"},
+    {"sprite": "Digits.png",    "label": "Krita",     "cmd": "krita"},
+    {"sprite": "Budget.png",    "label": "Calc",      "cmd": "libreoffice --calc"},
+    {"sprite": "JukeBox.png",   "label": "JukeBox",   "action": "jukebox"},
+    {"sprite": "XCaliber.png",  "label": "VLC",       "cmd": "vlc"},
+    {"sprite": "BigGuns.png",   "label": "OBS",       "cmd": "obs"},
+    {"sprite": "Logic.png",     "label": "btop",      "cmd": "$TERM btop"},
+    {"sprite": "Psalmody.png",  "label": "Psalmody",  "action": "godsong"}
   ],
   "links": [
-    {"rotulo": "Help",        "acao": "ajuda"},
-    {"rotulo": "Bible",       "acao": "biblia"},
-    {"rotulo": "God Passage", "acao": "passagem"},
-    {"rotulo": "God Song",    "acao": "hino"},
-    {"rotulo": "ASCII",       "acao": "ascii"},
-    {"rotulo": "Log Out",     "acao": "sair"}
+    {"label": "Help",        "action": "help"},
+    {"label": "Bible",       "action": "bible"},
+    {"label": "God Passage", "action": "passage"},
+    {"label": "God Song",    "action": "godsong"},
+    {"label": "ASCII",       "action": "ascii"},
+    {"label": "Log Out",     "action": "logout"}
   ]
 }

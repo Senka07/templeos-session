@@ -1,99 +1,102 @@
 #!/usr/bin/env python3
-"""Teste de fumaca: a sessao inteira no Xephyr do testar.sh, com trocas de resolucao.
+"""Smoke test: the whole session in test.sh's Xephyr, with resolution changes.
 
-Sobe a sessao com HOME falso, espera o fundo pintar e a tela de boot sair, e
-depois troca o tamanho da tela algumas vezes (redimensionando a janela do
-Xephyr, que vira uma troca de RandR la dentro). Em cada passo confere:
+Starts the session with a fake HOME, waits for the background to paint and
+the boot screen to leave, and then changes the screen size a few times
+(resizing the Xephyr window, which becomes a RandR change inside). At each
+step it checks:
 
-  - os processos da sessao estao vivos (xfwm4, xsettingsd e os .py de sempre);
-  - o fundo cobre a tela inteira e a linha de status tem a largura dela;
-  - a coluna da direita da tela nao esta preta (preto = pedaco sem fundo,
-    como quando o fundo ficava em 1920x1080 numa tela 1280x1024);
-  - o primeiro terminal cabe na tela (o arranjo do boot segue a resolucao);
-  - nenhum Traceback novo no sessao.log.
+  - the session's processes are alive (xfwm4, xsettingsd and the usual .py);
+  - the background covers the whole screen and the status line has its width;
+  - the screen's right column isn't black (black = a piece with no
+    background, like when the background stayed at 1920x1080 on a 1280x1024
+    screen);
+  - the first terminal fits on the screen (the boot arrangement follows the
+    resolution);
+  - no new Traceback in session.log.
 
-Guarda uma captura por passo e uma folha com todas. Sai com 0 se tudo passou.
-O teste nao toca a sessao real; a unica coisa que aparece na tela de verdade
-e a janela do Xephyr.
+Keeps a screenshot per step and a sheet with all of them. Exits with 0 if
+everything passed. The test doesn't touch the real session; the only thing
+that shows up on the real screen is the Xephyr window.
 
-  python3 sessao/fumaca.py [--manter] [--saida PASTA]
+  python3 session/smoke.py [--keep] [--out FOLDER]
 
---manter deixa o teste no ar no fim (sh sessao/parar-teste.sh encerra).
+--keep leaves the test running at the end (sh session/stop-test.sh ends it).
 """
 import argparse, os, re, subprocess, sys, time
 
-AQUI = os.path.dirname(os.path.abspath(__file__))
-TESTE = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'templeos-teste')
-HOME_FALSO = os.path.join(TESTE, 'home')
-LOG = os.path.join(TESTE, 'sessao.log')
-TELA = ':9'
+HERE = os.path.dirname(os.path.abspath(__file__))
+TEST = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'templeos-test')
+FAKE_HOME = os.path.join(TEST, 'home')
+LOG = os.path.join(TEST, 'session.log')
+SCREEN = ':9'
 HOST = os.environ.get('DISPLAY', ':0')
 
-# O ponte-systemd.py fica de fora: o testar.sh o desliga
-# (TEMPLEOS_BARRAMENTO_USUARIO=0), para o teste nao falar com o barramento real.
-PROCESSOS = ['xfwm4', 'xsettingsd', 'fundo.py', 'atalhos.py', 'avisos.py',
-             'protetor.py', 'autocomplete.py']
-# Tamanhos pedidos ao Xephyr, depois de o primeiro passo medir o inicial.
-# Ficam abaixo do monitor: o Xephyr nao passa do tamanho da tela de fora.
-TAMANHOS = [(1024, 768), (800, 600), (1152, 864)]
+# systemd-bridge.py is left out: test.sh turns it off
+# (TEMPLEOS_USER_BUS=0), so the test doesn't talk to the real bus.
+PROCESSES = ['xfwm4', 'xsettingsd', 'background.py', 'shortcuts.py', 'notifications.py',
+             'screensaver.py', 'autocomplete.py']
+# Sizes asked of Xephyr, after the first step measures the initial one.
+# They stay below the monitor: Xephyr doesn't go past the outer screen's size.
+SIZES = [(1024, 768), (800, 600), (1152, 864)]
 
 def x(*args, timeout=10):
-    env = dict(os.environ, DISPLAY=TELA)
+    env = dict(os.environ, DISPLAY=SCREEN)
     try:
         return subprocess.run(args, capture_output=True, text=True, env=env,
                               timeout=timeout).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ''
 
-def tamanho_tela():
+def screen_size():
     s = x('xwininfo', '-root')
     w, h = re.search(r'Width: (\d+)', s), re.search(r'Height: (\d+)', s)
     return (int(w[1]), int(h[1])) if w and h else None
 
-def geometria(janela):
-    s = x('xwininfo', '-id', janela)
+def geometry(window):
+    s = x('xwininfo', '-id', window)
     v = [re.search(p + r':\s+(-?\d+)', s) for p in
          ('Absolute upper-left X', 'Absolute upper-left Y', 'Width', 'Height')]
     return tuple(int(m[1]) for m in v) if all(v) else None
 
-def clientes():
+def clients():
     s = x('xprop', '-root', '_NET_CLIENT_LIST')
     return re.findall(r'0x[0-9a-f]+', s.split('#', 1)[-1])
 
-def do_tipo(tipo):
-    return [j for j in clientes()
-            if '_NET_WM_WINDOW_TYPE_' + tipo in x('xprop', '-id', j, '_NET_WM_WINDOW_TYPE')]
+def of_type(kind):
+    return [j for j in clients()
+            if '_NET_WM_WINDOW_TYPE_' + kind in x('xprop', '-id', j, '_NET_WM_WINDOW_TYPE')]
 
-def processos_do_teste():
-    """Nomes dos processos com o HOME falso (os .py pelo nome do script)."""
-    nomes = set()
+def test_processes():
+    """Names of the processes with the fake HOME (the .py by the script's name)."""
+    names = set()
     for p in os.listdir('/proc'):
         if not p.isdigit():
             continue
         try:
             env = open('/proc/%s/environ' % p, 'rb').read().split(b'\0')
-            if ('HOME=' + HOME_FALSO).encode() not in env:
+            if ('HOME=' + FAKE_HOME).encode() not in env:
                 continue
             cmd = open('/proc/%s/cmdline' % p, 'rb').read().split(b'\0')
-            estado = open('/proc/%s/stat' % p).read().rsplit(')', 1)[1].split()[0]
+            state = open('/proc/%s/stat' % p).read().rsplit(')', 1)[1].split()[0]
         except OSError:
             continue
-        if estado == 'Z' or not cmd or not cmd[0]:
+        if state == 'Z' or not cmd or not cmd[0]:
             continue
-        nome = os.path.basename(cmd[0].decode(errors='replace'))
-        if nome.startswith('python') and len(cmd) > 1:
-            nome = os.path.basename(cmd[1].decode(errors='replace'))
-        nomes.add(nome)
-    return nomes
+        name = os.path.basename(cmd[0].decode(errors='replace'))
+        if name.startswith('python') and len(cmd) > 1:
+            name = os.path.basename(cmd[1].decode(errors='replace'))
+        names.add(name)
+    return names
 
-def espera(condicao, limite, passo=0.2):
-    fim = time.monotonic() + limite
-    while time.monotonic() < fim:
-        r = condicao()
+def wait(condition, limit, step=0.2):
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        r = condition()
         if r:
             return r
-        time.sleep(passo)
-    return condicao()
+        time.sleep(step)
+    return condition()
 
 def tracebacks():
     try:
@@ -101,146 +104,146 @@ def tracebacks():
     except OSError:
         return 0
 
-def trecho_do_erro(n):
-    """As linhas do n-esimo Traceback em diante, para o relatorio."""
+def error_excerpt(n):
+    """The lines from the n-th Traceback on, for the report."""
     t = open(LOG, errors='replace').read()
     i = -1
     for _ in range(n):
         i = t.find('Traceback', i + 1)
     return '\n'.join(t[i:].splitlines()[:15])
 
-def captura(caminho):
-    x('import', '-window', 'root', caminho, timeout=20)
-    return os.path.exists(caminho)
+def screenshot(path):
+    x('import', '-window', 'root', path, timeout=20)
+    return os.path.exists(path)
 
-def preto(caminho, pontos):
+def black(path, points):
     try:
         from PIL import Image
     except ImportError:
-        return []   # sem Pillow, so as outras conferencias
-    img = Image.open(caminho).convert('RGB')
-    return [p for p in pontos if img.getpixel(p) == (0, 0, 0)]
+        return []   # without Pillow, only the other checks
+    img = Image.open(path).convert('RGB')
+    return [p for p in points if img.getpixel(p) == (0, 0, 0)]
 
-class Teste:
-    def __init__(self, saida):
-        self.saida, self.falhas, self.passos, self.erros_vistos = saida, [], [], 0
+class Test:
+    def __init__(self, out):
+        self.out, self.failures, self.steps, self.errors_seen = out, [], [], 0
 
-    def falha(self, passo, msg):
-        self.falhas.append('%s: %s' % (passo, msg))
-        print('  FALHOU', msg)
+    def fail(self, step, msg):
+        self.failures.append('%s: %s' % (step, msg))
+        print('  FAILED', msg)
 
-    def confere(self, passo, com_terminal=True):
-        print('[%s]' % passo)
-        t = tamanho_tela()
+    def check(self, step, with_terminal=True):
+        print('[%s]' % step)
+        t = screen_size()
         if not t:
-            self.falha(passo, 'o Xephyr nao responde')
+            self.fail(step, 'Xephyr does not answer')
             return
         w, h = t
-        print('  tela %dx%d' % t)
-        vivos = processos_do_teste()
-        for p in PROCESSOS:
-            if p not in vivos:
-                self.falha(passo, 'processo morto: ' + p)
-        fundos = do_tipo('DESKTOP')
-        if len(fundos) != 1:
-            self.falha(passo, '%d janelas de fundo (devia ser 1)' % len(fundos))
-        for f in fundos[:1]:
-            g = espera(lambda: geometria(f) == (0, 0, w, h) and geometria(f), 8)
+        print('  screen %dx%d' % t)
+        alive = test_processes()
+        for p in PROCESSES:
+            if p not in alive:
+                self.fail(step, 'process dead: ' + p)
+        backgrounds = of_type('DESKTOP')
+        if len(backgrounds) != 1:
+            self.fail(step, '%d background windows (should be 1)' % len(backgrounds))
+        for f in backgrounds[:1]:
+            g = wait(lambda: geometry(f) == (0, 0, w, h) and geometry(f), 8)
             if not g:
-                self.falha(passo, 'fundo em %s, tela %dx%d' % (geometria(f), w, h))
-        topos = do_tipo('DOCK')
-        if not topos:
-            self.falha(passo, 'sem a linha de status')
-        for d in topos[:1]:
-            g = espera(lambda: (lambda g: g and g[0] == 0 and g[1] == 0 and g[2] == w and g)(geometria(d)), 8)
+                self.fail(step, 'background at %s, screen %dx%d' % (geometry(f), w, h))
+        docks = of_type('DOCK')
+        if not docks:
+            self.fail(step, 'no status line')
+        for d in docks[:1]:
+            g = wait(lambda: (lambda g: g and g[0] == 0 and g[1] == 0 and g[2] == w and g)(geometry(d)), 8)
             if not g:
-                self.falha(passo, 'linha de status em %s, largura da tela %d' % (geometria(d), w))
-        if com_terminal:
+                self.fail(step, 'status line at %s, screen width %d' % (geometry(d), w))
+        if with_terminal:
             terms = [j for j in x('xdotool', 'search', '--class', 'kitty').split()]
             if not terms:
-                self.falha(passo, 'o primeiro terminal nao abriu')
+                self.fail(step, 'the first terminal did not open')
             for j in terms[:1]:
-                g = geometria(j)
+                g = geometry(j)
                 if not g or g[0] + g[2] > w or g[1] + g[3] > h:
-                    self.falha(passo, 'terminal fora da tela: %s em %dx%d' % (g, w, h))
+                    self.fail(step, 'terminal off the screen: %s on %dx%d' % (g, w, h))
         n = tracebacks()
-        if n > self.erros_vistos:
-            for k in range(self.erros_vistos + 1, n + 1):
-                self.falha(passo, 'Traceback no sessao.log:\n' + trecho_do_erro(k))
-            self.erros_vistos = n
-        img = os.path.join(self.saida, '%02d-%s.png' % (len(self.passos) + 1, passo))
-        if captura(img):
-            self.passos.append(img)
-            # coluna da direita: so o fundo passa ali (o terminal para antes)
+        if n > self.errors_seen:
+            for k in range(self.errors_seen + 1, n + 1):
+                self.fail(step, 'Traceback in session.log:\n' + error_excerpt(k))
+            self.errors_seen = n
+        img = os.path.join(self.out, '%02d-%s.png' % (len(self.steps) + 1, step))
+        if screenshot(img):
+            self.steps.append(img)
+            # right column: only the background goes there (the terminal stops before)
             pts = [(w - 2, h // 3), (w - 2, h // 2), (w - 2, h - 2)]
-            for p in preto(img, pts):
-                self.falha(passo, 'tela sem fundo em %s (preto)' % (p,))
+            for p in black(img, pts):
+                self.fail(step, 'screen without background at %s (black)' % (p,))
         else:
-            self.falha(passo, 'captura de tela falhou')
+            self.fail(step, 'screenshot failed')
 
-def janela_do_xephyr():
+def xephyr_window():
     env = dict(os.environ, DISPLAY=HOST)
-    s = subprocess.run(['xdotool', 'search', '--name', 'Xephyr on %s' % TELA],
+    s = subprocess.run(['xdotool', 'search', '--name', 'Xephyr on %s' % SCREEN],
                        capture_output=True, text=True, env=env).stdout.split()
     return s[0] if s else None
 
-def redimensiona(janela, w, h):
+def resize(window, w, h):
     env = dict(os.environ, DISPLAY=HOST)
-    subprocess.run(['xdotool', 'windowsize', janela, str(w), str(h)], env=env)
+    subprocess.run(['xdotool', 'windowsize', window, str(w), str(h)], env=env)
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--manter', action='store_true')
-    ap.add_argument('--saida', default=os.path.join(TESTE + '-fumaca'))
+    ap.add_argument('--keep', action='store_true')
+    ap.add_argument('--out', default=os.path.join(TEST + '-smoke'))
     a = ap.parse_args()
-    os.makedirs(a.saida, exist_ok=True)
-    for f in os.listdir(a.saida):
+    os.makedirs(a.out, exist_ok=True)
+    for f in os.listdir(a.out):
         if f.endswith('.png'):
-            os.remove(os.path.join(a.saida, f))
+            os.remove(os.path.join(a.out, f))
 
-    if tamanho_tela():
-        print('ja ha algo em %s: rode sh sessao/parar-teste.sh antes' % TELA)
+    if screen_size():
+        print('something is already on %s: run sh session/stop-test.sh first' % SCREEN)
         return 2
-    subprocess.run(['sh', os.path.join(AQUI, 'testar.sh')], stdout=subprocess.DEVNULL)
-    t = Teste(a.saida)
+    subprocess.run(['sh', os.path.join(HERE, 'test.sh')], stdout=subprocess.DEVNULL)
+    t = Test(a.out)
     try:
-        if not espera(lambda: '=' in x('xprop', '-root', '_TEMPLEOS_FUNDO_PINTADO'), 90, 0.5):
-            t.falha('login', 'o fundo nao pintou em 90 s')
-        # a tela de boot sai sozinha; o arranjo abre o primeiro terminal
-        if not espera(lambda: 'boot.py' not in processos_do_teste(), 20):
-            t.falha('login', 'a tela de boot nao saiu')
-        espera(lambda: x('xdotool', 'search', '--class', 'kitty').split(), 20)
+        if not wait(lambda: '=' in x('xprop', '-root', '_TEMPLEOS_BACKGROUND_PAINTED'), 90, 0.5):
+            t.fail('login', 'the background did not paint in 90 s')
+        # the boot screen leaves by itself; the arrangement opens the first terminal
+        if not wait(lambda: 'boot.py' not in test_processes(), 20):
+            t.fail('login', 'the boot screen did not leave')
+        wait(lambda: x('xdotool', 'search', '--class', 'kitty').split(), 20)
         time.sleep(2)
-        t.confere('login')
+        t.check('login')
 
-        janela = janela_do_xephyr()
-        inicial = tamanho_tela()
-        if not janela:
-            t.falha('resolucao', 'janela do Xephyr nao encontrada em ' + HOST)
+        window = xephyr_window()
+        initial = screen_size()
+        if not window:
+            t.fail('resolution', 'Xephyr window not found on ' + HOST)
         else:
-            for w, h in TAMANHOS + [inicial]:
-                redimensiona(janela, w, h)
-                if not espera(lambda: tamanho_tela() == (w, h), 6):
-                    print('  (pedi %dx%d, o Xephyr ficou em %s)' % (w, h, tamanho_tela()))
-                time.sleep(1.5)   # o fundo e os atalhos esperam 300 ms a troca assentar
-                t.confere('%dx%d' % tamanho_tela())
+            for w, h in SIZES + [initial]:
+                resize(window, w, h)
+                if not wait(lambda: screen_size() == (w, h), 6):
+                    print('  (asked for %dx%d, Xephyr stayed at %s)' % (w, h, screen_size()))
+                time.sleep(1.5)   # the background and the shortcuts wait 300 ms for the change to settle
+                t.check('%dx%d' % screen_size())
     finally:
-        if t.passos and subprocess.run(['sh', '-c', 'command -v montage'],
-                                       capture_output=True).returncode == 0:
-            folha = os.path.join(a.saida, 'folha.png')
-            subprocess.run(['montage', *t.passos, '-tile', '%dx' % min(3, len(t.passos)),
-                            '-geometry', '420x+6+6', '-label', '%t', folha],
+        if t.steps and subprocess.run(['sh', '-c', 'command -v montage'],
+                                      capture_output=True).returncode == 0:
+            sheet = os.path.join(a.out, 'sheet.png')
+            subprocess.run(['montage', *t.steps, '-tile', '%dx' % min(3, len(t.steps)),
+                            '-geometry', '420x+6+6', '-label', '%t', sheet],
                            capture_output=True)
-            print('capturas em', a.saida)
-        if not a.manter:
-            subprocess.run(['sh', os.path.join(AQUI, 'parar-teste.sh')])
+            print('screenshots in', a.out)
+        if not a.keep:
+            subprocess.run(['sh', os.path.join(HERE, 'stop-test.sh')])
 
-    if t.falhas:
-        print('\n%d problema(s):' % len(t.falhas))
-        for f in t.falhas:
+    if t.failures:
+        print('\n%d problem(s):' % len(t.failures))
+        for f in t.failures:
             print(' -', f)
         return 1
-    print('\ntudo certo em %d passos' % len(t.passos))
+    print('\nall good in %d steps' % len(t.steps))
     return 0
 
 if __name__ == '__main__':

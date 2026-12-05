@@ -1,7 +1,7 @@
 #!/bin/sh
-# Encerra o teste do testar.sh: mata so processos cujo ambiente tem o HOME
-# falso, e o Xephyr :9. Nada de pkill -f (o padrao casaria com a propria linha).
-T=${1:-${XDG_RUNTIME_DIR:-/tmp}/templeos-teste}
+# Ends test.sh's test: kills only processes whose environment has the fake
+# HOME, and Xephyr :9. No pkill -f (the pattern would match its own line).
+T=${1:-${XDG_RUNTIME_DIR:-/tmp}/templeos-test}
 for p in /proc/[0-9]*; do
   [ -O "$p" ] || continue
   { tr '\0' '\n' < "$p/environ"; } 2>/dev/null | grep -qx "HOME=$T/home" || continue
