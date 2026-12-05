@@ -1,94 +1,96 @@
 #!/usr/bin/env python3
-"""Gera o tema xfwm4 "TempleOS" a partir dos glifos de dados/fonte8x8.json.
+"""Makes the xfwm4 theme "TempleOS" from the glyphs in data/font8x8.json.
 
-A moldura do TempleOS e texto: TextBorder() (Adam/Gr/GrTextBase.HC) desenha a
-borda com os caracteres 2-13 da fonte, e a borda da janela em foco usa os de
-linha dupla (solid = task==sys_focus_task, Adam/Gr/GrScrn.HC). Por isso cada
-peca aqui e um glifo de 8x8 ampliado E vezes, em azul claro sobre branco
-(border_attr da unidade C:), com o RGB da paleta da sessao (sessao/paleta.py). Sai um tema por escala (ver sessao/escala.py):
-"TempleOS" e o de 2x, os outros sao "TempleOS-1x", "TempleOS-3x", "TempleOS-4x".
+The TempleOS frame is text: TextBorder() (Adam/Gr/GrTextBase.HC) draws the
+border with the font's characters 2-13, and the focused window's border uses
+the double-line ones (solid = task==sys_focus_task, Adam/Gr/GrScrn.HC). So
+each piece here is an 8x8 glyph scaled E times, in light blue on white
+(border_attr of drive C:), with the RGB of the session's palette
+(session/palette.py). One theme comes out per scale (see session/scale.py):
+"TempleOS" is the 2x one, the others are "TempleOS-1x", "TempleOS-3x",
+"TempleOS-4x".
 
-A barra de titulo segue DocBorderNew() (Adam/DolDoc/DocTerm.HC): "MENU" colado
-no canto esquerdo, titulo invertido no centro, "[X]" colado no canto direito.
-No xfwm4 o "MENU" e o botao de menu da janela e o "[X]" o de fechar.
+The title bar follows DocBorderNew() (Adam/DolDoc/DocTerm.HC): "MENU" against
+the left corner, the inverted title in the center, "[X]" against the right
+corner. In xfwm4 "MENU" is the window menu button and "[X]" the close one.
 
-Uso: gerar-tema.py [diretorio-de-temas]   (padrao: build/themes)
+Usage: make-theme.py [themes-folder]   (default: build/themes)
 """
 import json, os, sys, textwrap
 from PIL import Image
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'build', 'themes')
-GLIFOS = json.load(open(os.path.join(RAIZ, 'dados', 'fonte8x8.json')))
-E = 2            # escala da vez (gera() troca): 640x480 do original vira 1280x960 a 2x
-C = 8 * E        # lado de uma celula de texto
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build', 'themes')
+GLYPHS = json.load(open(os.path.join(ROOT, 'data', 'font8x8.json')))
+E = 2            # the current scale (make() changes it): the original's 640x480 becomes 1280x960 at 2x
+C = 8 * E        # side of a text cell
 DEST = None
-sys.path.insert(0, os.path.join(RAIZ, 'sessao'))
-import paleta
-CORES = paleta.para_gerar()   # a paleta da sessao (paleta.py); a VGA por padrao
-BRANCO, AZUL, AZUL_CLARO = (paleta.rgb255(CORES[i]) for i in (15, 1, 9))
+sys.path.insert(0, os.path.join(ROOT, 'session'))
+import palette
+COLORS = palette.for_generators()   # the session's palette (palette.py); VGA by default
+WHITE, BLUE, LTBLUE = (palette.rgb255(COLORS[i]) for i in (15, 1, 9))
 
-def celula(ch, fg=AZUL_CLARO, bg=BRANCO):
+def cell(ch, fg=LTBLUE, bg=WHITE):
     im = Image.new('RGB', (C, C), bg)
-    v = GLIFOS[ch]
+    v = GLYPHS[ch]
     for y in range(8):
         for x in range(8):
             if (v >> (8 * y + x)) & 1:
                 im.paste(fg, (x * E, y * E, x * E + E, y * E + E))
     return im
 
-def texto(s, fg=AZUL_CLARO, bg=BRANCO):
+def text(s, fg=LTBLUE, bg=WHITE):
     im = Image.new('RGB', (C * len(s), C), bg)
     for i, ch in enumerate(s.encode('latin1')):
-        im.paste(celula(ch, fg, bg), (i * C, 0))
+        im.paste(cell(ch, fg, bg), (i * C, 0))
     return im
 
-def xpm(im, nome):
+def xpm(im, name):
     im = im.convert('RGB')
-    cores = sorted(c for _, c in im.getcolors())
-    sim = {c: '.#abcdefghijklmnopqrstuvwxyz'[i] for i, c in enumerate(cores)}
+    colors = sorted(c for _, c in im.getcolors())
+    sym = {c: '.#abcdefghijklmnopqrstuvwxyz'[i] for i, c in enumerate(colors)}
     w, h = im.size
-    linhas = ['"%d %d %d 1",' % (w, h, len(cores))]
-    linhas += ['"%s c #%02X%02X%02X",' % (sim[c], *c) for c in cores]
+    lines = ['"%d %d %d 1",' % (w, h, len(colors))]
+    lines += ['"%s c #%02X%02X%02X",' % (sym[c], *c) for c in colors]
     px = im.load()
-    linhas += ['"%s"%s' % (''.join(sim[px[x, y]] for x in range(w)), ',' if y < h - 1 else '')
-               for y in range(h)]
-    open(os.path.join(DEST, nome + '.xpm'), 'w').write(
-        '/* XPM */\nstatic char * %s[] = {\n%s\n};\n' % (nome.replace('-', '_'), '\n'.join(linhas)))
+    lines += ['"%s"%s' % (''.join(sym[px[x, y]] for x in range(w)), ',' if y < h - 1 else '')
+              for y in range(h)]
+    open(os.path.join(DEST, name + '.xpm'), 'w').write(
+        '/* XPM */\nstatic char * %s[] = {\n%s\n};\n' % (name.replace('-', '_'), '\n'.join(lines)))
 
-def gera(e):
+def make(e):
     global E, C, DEST
     E, C = e, 8 * e
     DEST = os.path.join(BASE, 'TempleOS' if e == 2 else 'TempleOS-%dx' % e, 'xfwm4')
     os.makedirs(DEST, exist_ok=True)
-    # (horizontal, vertical, sup-esq, sup-dir, inf-esq, inf-dir): +1 = linha dupla
-    BORDAS = {'active': (3, 5, 7, 9, 11, 13), 'inactive': (2, 4, 6, 8, 10, 12)}
-    for estado, (h, v, se, sd, ie, id_) in BORDAS.items():
-        xpm(celula(se), 'top-left-' + estado)
-        xpm(celula(sd), 'top-right-' + estado)
-        xpm(celula(ie), 'bottom-left-' + estado)
-        xpm(celula(id_), 'bottom-right-' + estado)
-        xpm(celula(h), 'bottom-' + estado)
-        xpm(celula(v), 'left-' + estado)
-        xpm(celula(v), 'right-' + estado)
+    # (horizontal, vertical, top-left, top-right, bottom-left, bottom-right): +1 = double line
+    BORDERS = {'active': (3, 5, 7, 9, 11, 13), 'inactive': (2, 4, 6, 8, 10, 12)}
+    for state, (h, v, tl, tr, bl, br) in BORDERS.items():
+        xpm(cell(tl), 'top-left-' + state)
+        xpm(cell(tr), 'top-right-' + state)
+        xpm(cell(bl), 'bottom-left-' + state)
+        xpm(cell(br), 'bottom-right-' + state)
+        xpm(cell(h), 'bottom-' + state)
+        xpm(cell(v), 'left-' + state)
+        xpm(cell(v), 'right-' + state)
         for n in (1, 2, 4, 5):
-            xpm(celula(h), 'title-%d-%s' % (n, estado))
-        xpm(Image.new('RGB', (C, C), AZUL_CLARO), 'title-3-' + estado)  # fundo do titulo invertido
-        # Botoes: MENU sempre invertido (no original ele pisca), [X] normal;
-        # pressionado inverte, que e o unico retorno visual que faz sentido aqui.
-        for sufixo in ('', '-prelight'):
-            xpm(texto('MENU', BRANCO, AZUL_CLARO), 'menu-%s%s' % (estado, sufixo))
-            xpm(texto('[X]'), 'close-%s%s' % (estado, sufixo))
-        # Botoes que o TempleOS nao tem: so a linha da borda, caso alguem os ponha no layout.
+            xpm(cell(h), 'title-%d-%s' % (n, state))
+        xpm(Image.new('RGB', (C, C), LTBLUE), 'title-3-' + state)  # the inverted title's background
+        # Buttons: MENU always inverted (in the original it blinks), [X] normal;
+        # pressed inverts, which is the only visual feedback that makes sense here.
+        for suffix in ('', '-prelight'):
+            xpm(text('MENU', WHITE, LTBLUE), 'menu-%s%s' % (state, suffix))
+            xpm(text('[X]'), 'close-%s%s' % (state, suffix))
+        # Buttons TempleOS doesn't have: only the border's line, in case someone puts them in the layout.
         for b in ('hide', 'maximize', 'maximize-toggled', 'shade', 'shade-toggled',
                   'stick', 'stick-toggled'):
-            for sufixo in ('', '-prelight', '-pressed'):
-                xpm(celula(h), '%s-%s%s' % (b, estado, sufixo))
-    xpm(texto('MENU'), 'menu-pressed')
-    xpm(texto('[X]', BRANCO, AZUL_CLARO), 'close-pressed')
+            for suffix in ('', '-prelight', '-pressed'):
+                xpm(cell(h), '%s-%s%s' % (b, state, suffix))
+    xpm(text('MENU'), 'menu-pressed')
+    xpm(text('[X]', WHITE, LTBLUE), 'close-pressed')
 
-    open(os.path.join(DEST, 'themerc'), 'w').write(paleta.troca_hex(textwrap.dedent('''\
-    # Gerado por xfwm4/gerar-tema.py -- nao editar a mao.
+    open(os.path.join(DEST, 'themerc'), 'w').write(palette.swap_hex(textwrap.dedent('''\
+    # Made by xfwm4/make-theme.py -- don't edit by hand.
     active_text_color=#FFFFFF
     inactive_text_color=#FFFFFF
     title_shadow_active=false
@@ -100,27 +102,27 @@ def gera(e):
     title_vertical_offset_active=0
     title_vertical_offset_inactive=0
     maximized_offset=0
-    '''), CORES))
+    '''), COLORS))
 
-    # GTK3 so para os processos da sessao (xfwm4 e fundo.py recebem GTK_THEME=TempleOS;
-    # os apps nao): menu da janela, lista do Alt+Tab e dialogos do proprio xfwm4.
-    # Por isso os seletores podem ser genericos. A moldura dupla imita o glifo de
-    # linha dupla (a 2x, tracos de 2px com 2px de vao).
+    # GTK3 only for the session's processes (xfwm4 and background.py get
+    # GTK_THEME=TempleOS; apps don't): the window menu, the Alt+Tab list and
+    # xfwm4's own dialogs. That's why the selectors can be generic. The double
+    # frame imitates the double-line glyph (at 2x, 2px strokes with a 2px gap).
     GTK = os.path.join(os.path.dirname(DEST), 'gtk-3.0')
     os.makedirs(GTK, exist_ok=True)
-    # O GtkCheckMenuItem usa a largura do marcador tambem como altura minima da
-    # linha, entao o "[X]" do DolDoc (48px) deixava cada item com 56px. Fica o
-    # glifo de visto (0xFB) numa celula so.
-    def icone(ch):
-        im = celula(ch, AZUL, BRANCO).convert('RGBA')
-        im.putalpha(celula(ch, (255, 255, 255), (0, 0, 0)).convert('L'))
+    # GtkCheckMenuItem uses the marker's width also as the line's minimum
+    # height, so DolDoc's "[X]" (48px) left each item 56px tall. What stays is
+    # the check glyph (0xFB) in a single cell.
+    def icon(ch):
+        im = cell(ch, BLUE, WHITE).convert('RGBA')
+        im.putalpha(cell(ch, (255, 255, 255), (0, 0, 0)).convert('L'))
         return im
-    icone(0xFB).save(os.path.join(GTK, 'marcado.png'))
-    icone(ord(' ')).save(os.path.join(GTK, 'desmarcado.png'))
-    icone(ord('>')).save(os.path.join(GTK, 'seta.png'))
+    icon(0xFB).save(os.path.join(GTK, 'checked.png'))
+    icon(ord(' ')).save(os.path.join(GTK, 'unchecked.png'))
+    icon(ord('>')).save(os.path.join(GTK, 'arrow.png'))
     css = textwrap.dedent('''\
-    /* Gerado por xfwm4/gerar-tema.py -- nao editar a mao. */
-    /* O CSS embutido do Alt+Tab do xfwm4 usa estas cores. */
+    /* Made by xfwm4/make-theme.py -- don't edit by hand. */
+    /* xfwm4's built-in Alt+Tab CSS uses these colors. */
     @define-color theme_bg_color #FFFFFF;
     @define-color theme_fg_color #0000AA;
     @define-color theme_selected_bg_color #5555FF;
@@ -130,8 +132,8 @@ def gera(e):
       font: 12pt "Temple Std";
       -gtk-icon-style: regular;
     }
-    /* cor so nas raizes: com "all: unset" o color volta a herdar, e o rotulo de
-       um item selecionado fica branco junto com o item */
+    /* color only on the roots: with "all: unset" color goes back to inheriting,
+       and the label of a selected item turns white along with the item */
     window, menu, .menu, .context-menu, popover, tooltip {
       background-color: #FFFFFF;
       color: #0000AA;
@@ -153,18 +155,18 @@ def gera(e):
     separator { min-height: 2px; margin: 7px 0; background-color: #5555FF; }
     check, radio {
       min-width: 16px; min-height: 16px;
-      -gtk-icon-source: url("desmarcado.png");
+      -gtk-icon-source: url("unchecked.png");
     }
-    check:checked, radio:checked { -gtk-icon-source: url("marcado.png"); }
-    menuitem arrow { min-width: 16px; min-height: 16px; -gtk-icon-source: url("seta.png"); }
+    check:checked, radio:checked { -gtk-icon-source: url("checked.png"); }
+    menuitem arrow { min-width: 16px; min-height: 16px; -gtk-icon-source: url("arrow.png"); }
     ''')
-    # As medidas acima sao as de 2x; levadas a escala da vez
+    # The sizes above are 2x's; taken to the current scale
     css = (css.replace('min-height: 2px; margin: 7px 0', 'min-height: %dpx; margin: %dpx 0'
                        % (E, (C - E) // 2))
               .replace('12pt', '%dpt' % (6 * E)).replace('16px', '%dpx' % C)
               .replace('6px', '%dpx' % (3 * E)))
-    open(os.path.join(GTK, 'gtk.css'), 'w').write(paleta.troca_hex(css, CORES))
-    print('tema em', os.path.dirname(DEST))
+    open(os.path.join(GTK, 'gtk.css'), 'w').write(palette.swap_hex(css, COLORS))
+    print('theme in', os.path.dirname(DEST))
 
 for e in (1, 2, 3, 4):
-    gera(e)
+    make(e)
