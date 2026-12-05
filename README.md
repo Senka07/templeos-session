@@ -395,6 +395,12 @@ palettes in `data/palettes.json`:
 | `night` | dark windows with light text, blue wallpaper |
 | `lain` | dark, in purple and cyan |
 
+![The same screen in the six palettes](docs/palettes.png)
+
+The same screen in each of them, in the order of the table (shrunk to half,
+which is scale 1). Everything follows the palette, the sprites in the menu and
+the wallpaper picture included.
+
 A list of 16 colors instead of a name is a palette of your own, in the order
 BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY, DKGRAY, LTBLUE, LTGREEN,
 LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE. `"colors": {"BLUE": "#202060"}` changes
@@ -426,6 +432,16 @@ filter:
 | `lineart` | line drawing: lines in BLUE, dark areas in LTBLUE, the rest WHITE. On a drawing those are its own lines; on a photo the edges become lines (XDoG). |
 | `colors` | the 16 palette colors with Floyd-Steinberg dithering, the way a VGA card would show a photo |
 | `original` | the picture as it is, at screen size |
+
+![Durer's rhinoceros with lineart](docs/wallpaper-lineart.png)
+
+`lineart` on Albrecht Dürer's rhinoceros woodcut (1515). A woodcut is already
+lines on white, so it comes out almost as it is.
+
+![Bruegel's Tower of Babel with colors](docs/wallpaper-colors.png)
+
+`colors` on Bruegel's Tower of Babel (1563). Up close it's only the 16 colors
+of the palette, dithered.
 
 ```sh
 Wallpaper ~/Pictures/lain.png lineart --position right    # in the session terminal
@@ -831,3 +847,7 @@ rm -r ~/.local/share/themes/TempleOS ~/.local/share/icons/TempleOS \
 TempleOS was written by Terry A. Davis (1969-2018) and released into the
 public domain. Everything in `data/` and the font come from it. My code is
 under the MIT license.
+
+The pictures in the wallpaper screenshots are public domain, from Wikimedia
+Commons: Albrecht Dürer, *The Rhinoceros* (1515), and Pieter Bruegel the
+Elder, *The Tower of Babel* (1563, Kunsthistorisches Museum, Vienna).
