@@ -433,14 +433,32 @@ python3 sessao/papel.py previa img.png cores out.png  # just convert, to look at
 ```
 
 In `tema.json` it's
-`"fundo": {"imagem": "...", "filtro": "traco", "ajuste": "caber", "posicao": "direita"}`.
-`ajuste` is `caber` (whole picture, blue around it) or `cobrir` (fills the
-screen, the rest is cut), `posicao` is `centro`, `esquerda` or `direita`, and
+`"fundo": {"imagem": "...", "filtro": "traco", "ajuste": "caber", "posicao": "direita", "area": "livre"}`.
+`area` is `livre`, the space between the status line and the task monitor,
+where nothing is written over the picture, or `tela`, the whole screen with
+the task monitor over it. `ajuste` is `caber` (whole picture, blue around it)
+or `cobrir` (fills the area, the rest is cut), `posicao` is `centro`,
+`esquerda` or `direita`, and
 `tinta`, `papel` and `sombra` change the three colors of `traco` (`"sombra":
 null` leaves it out). Transparent parts of a PNG show the blue. The wallpaper
 picks up changes to `tema.json` within two seconds, and the converted picture
 is cached in `~/.cache/templeos/` until the picture, the options, the palette
 or the screen size change.
+
+The task monitor has three sizes, set with `"monitor"` in `tema.json` or
+`python3 sessao/papel.py monitor compacto`:
+
+| size | per CPU | lines with 4 CPUs |
+|---|---|---|
+| `completo` | the two busiest tasks, each with the yellow line of where the kernel stopped its threads, like the original | 24 |
+| `compacto` | the busiest task (the default) | 12 |
+| `minimo` | only the load and context switches | 7 |
+
+Its band at the bottom keeps the height of the chosen size, so the picture
+above doesn't change size every second, and it never takes more than 40% of
+the screen: on a small screen or with many CPUs the monitor drops to the next
+size that fits. On 1280x1024 with 4 CPUs, `compacto` leaves 1280x816 for the
+picture.
 
 The Thunar font size is the `font:` line near the top of the CSS in
 `thunar/gerar-tema.py`. It's 8px, one font pixel per screen pixel; 16px also

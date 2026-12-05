@@ -9,7 +9,8 @@ tarefas continua por cima, cada letra na sua celula azul.
 
 No tema.json:
   "fundo": {"imagem": "~/Imagens/x.png", "filtro": "traco",
-            "ajuste": "caber", "posicao": "direita"}
+            "ajuste": "caber", "posicao": "direita", "area": "livre"},
+  "monitor": "compacto"
 
 filtro (cada imagem com o seu):
   traco   so o desenho: as linhas em "tinta" (BLUE), as partes escuras em
@@ -18,9 +19,20 @@ filtro (cada imagem com o seu):
   cores   as 16 cores da paleta, com pontilhado (Floyd-Steinberg), como a
           VGA mostraria uma foto.
   livre   a imagem como ela e, no tamanho da tela, sem pixel grande.
-ajuste:   caber (inteira, azul em volta) ou cobrir (enche a tela, corta o resto)
+area:     livre (entre a linha de status e o monitor de tarefas, sem nada por
+          cima) ou tela (a tela toda, com o monitor escrito por cima)
+ajuste:   caber (inteira, azul em volta) ou cobrir (enche a area, corta o resto)
 posicao:  centro, esquerda ou direita: para onde vai a imagem que nao enche a tela
 tinta, papel, sombra: nomes de cor da paleta (BLUE, LTBLUE, WHITE...)
+
+O monitor de tarefas (fundo.py) tem tres tamanhos, por CPU:
+  completo  as 2 tarefas que mais usaram a CPU, cada uma com a linha amarela
+            de onde o kernel parou as threads dela (o WallPaper() do original)
+  compacto  1 tarefa, sem a linha amarela (o padrao)
+  minimo    so a carga e as trocas de contexto
+A faixa dele tem altura fixa (a do tamanho escolhido), para a imagem acima nao
+mudar de tamanho a cada segundo, e nunca passa de 40% da tela: se nao couber
+(tela pequena, muitas CPUs), o monitor desce para o tamanho seguinte.
 
 A parte transparente de um PNG mostra o azul do fundo. O resultado fica em
 ~/.cache/templeos/: converter so de novo quando imagem, opcoes, paleta ou
@@ -28,8 +40,9 @@ tamanho da tela mudarem.
 
 Uso:
   papel.py                          mostra o atual
-  papel.py IMAGEM [FILTRO] [--ajuste A] [--posicao P]   escolhe (tema.json)
+  papel.py IMAGEM [FILTRO] [--ajuste A] [--posicao P] [--area R]   escolhe
   papel.py nenhum                   volta ao azul liso
+  papel.py monitor [MODO]           mostra ou troca o tamanho do monitor
   papel.py previa IMAGEM FILTRO SAIDA.png [LxA] [E]     so gera, para ver
 """
 import hashlib, json, os, sys
@@ -38,12 +51,44 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import paleta
 
-VERSAO = 1   # sobe quando a conversao mudar, para o cache velho nao valer
+VERSAO = 2   # sobe quando a conversao mudar, para o cache velho nao valer
 FILTROS = ('traco', 'cores', 'livre')
 AJUSTES = ('caber', 'cobrir')
 POSICOES = ('centro', 'esquerda', 'direita')
-PADRAO = {'filtro': 'traco', 'ajuste': 'caber', 'posicao': 'centro',
+AREAS = ('livre', 'tela')
+PADRAO = {'filtro': 'traco', 'ajuste': 'caber', 'posicao': 'centro', 'area': 'livre',
           'tinta': 'BLUE', 'papel': 'WHITE', 'sombra': 'LTBLUE'}
+MONITORES = ('completo', 'compacto', 'minimo')   # do maior para o menor
+FAIXA_MAX = 0.4   # parte da altura da tela que o monitor pode ocupar
+
+def monitor(tema=None):
+    tema = paleta.le_tema() if tema is None else tema
+    m = tema.get('monitor', 'compacto')
+    if m not in MONITORES:
+        raise ValueError('monitor "%s" nao existe (ha: %s)' % (m, ', '.join(MONITORES)))
+    return m
+
+def linhas_monitor(modo, ncpu):
+    """Linhas de texto do monitor (ver Estado.amostra_tarefas no fundo.py)."""
+    # 3 de totais (memoria/disco, titulo deles, ProgressBars) e, por CPU, a
+    # linha dela mais as das tarefas; o cabecalho das tarefas so se houver tarefa
+    por_cpu = {'completo': 1 + 2 * 2, 'compacto': 1 + 1, 'minimo': 1}[modo]
+    return 3 + ncpu * por_cpu + (modo != 'minimo')
+
+def faixa(pedido, ncpu, linhas_tela):
+    """(modo que cabe, linhas da faixa): o pedido, ou o menor seguinte que caiba."""
+    limite = max(4, int(linhas_tela * FAIXA_MAX))
+    for modo in MONITORES[MONITORES.index(pedido):]:
+        if linhas_monitor(modo, ncpu) <= limite:
+            return modo, linhas_monitor(modo, ncpu)
+    return 'minimo', limite   # nem o minimo cabe: corta as CPUs de cima
+
+def regiao(o, larg, alt, e, linhas_faixa):
+    """(x, y, largura, altura) em pixels de tela onde a imagem pode ficar."""
+    if o['area'] == 'tela':
+        return 0, 0, larg, alt
+    c = 8 * e   # uma celula de texto: a linha de status em cima, a faixa embaixo
+    return 0, c, larg, max(c, (alt // c - linhas_faixa - 1) * c)
 
 def opcoes(tema=None):
     """A secao "fundo" do tema.json com os padroes, ou None (azul liso)."""
@@ -53,7 +98,8 @@ def opcoes(tema=None):
         return None
     o = dict(PADRAO, **f)
     o['imagem'] = os.path.abspath(os.path.expanduser(o['imagem']))
-    for chave, validos in (('filtro', FILTROS), ('ajuste', AJUSTES), ('posicao', POSICOES)):
+    for chave, validos in (('filtro', FILTROS), ('ajuste', AJUSTES), ('posicao', POSICOES),
+                           ('area', AREAS)):
         if o[chave] not in validos:
             raise ValueError('fundo: %s "%s" nao existe (ha: %s)' % (chave, o[chave], ', '.join(validos)))
     for chave in ('tinta', 'papel', 'sombra'):
@@ -118,14 +164,23 @@ def _encaixa(w0, h0, larg, alt, o):
     x = {'centro': (larg - w) // 2, 'esquerda': 0, 'direita': larg - w}[o['posicao']]
     return w, h, x, (alt - h) // 2
 
-def converte(o, cores, larg, alt, e):
-    """A imagem pronta: RGBA larg x alt, transparente onde aparece o azul."""
+def converte(o, cores, larg, alt, e, reg=None):
+    """A imagem pronta: RGBA larg x alt, transparente onde aparece o azul.
+
+    reg: (x, y, largura, altura) da tela onde ela cabe (regiao()); padrao, a tela.
+    """
     from PIL import Image, ImageOps
     img = ImageOps.exif_transpose(Image.open(o['imagem'])).convert('RGBA')
     livre = o['filtro'] == 'livre'
+    rx, ry, rw, rh = reg or (0, 0, larg, alt)
     # o filtro roda na grade do TempleOS (tela / escala), depois amplia sem suavizar
-    gl, ga = (larg, alt) if livre else (-(-larg // e), -(-alt // e))
-    w, h, x, y = _encaixa(img.width, img.height, gl, ga, o)
+    if livre:
+        gl, ga = larg, alt
+    else:
+        gl, ga = -(-larg // e), -(-alt // e)
+        rx, ry, rw, rh = rx // e, ry // e, (rx + rw) // e - rx // e, (ry + rh) // e - ry // e
+    w, h, x, y = _encaixa(img.width, img.height, rw, rh, o)
+    x, y = x + rx, y + ry
     img = img.resize((w, h), Image.Resampling.LANCZOS)
     if o['filtro'] == 'traco':
         img = _traco(img, cores, o)
@@ -141,19 +196,21 @@ def pasta_cache():
     base = os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache')
     return os.path.join(base, 'templeos')
 
-def chave(o, cores, larg, alt, e):
+def chave(o, cores, larg, alt, e, reg):
     st = os.stat(o['imagem'])
-    dados = json.dumps([VERSAO, o, cores, larg, alt, e, st.st_mtime_ns, st.st_size], sort_keys=True)
+    dados = json.dumps([VERSAO, o, cores, larg, alt, e, reg, st.st_mtime_ns, st.st_size],
+                       sort_keys=True)
     return hashlib.sha1(dados.encode()).hexdigest()[:16]
 
-def pronto(o, cores, larg, alt, e):
+def pronto(o, cores, larg, alt, e, reg=None):
     """Caminho do PNG convertido; converte (e limpa os velhos) se ainda nao existe."""
     pasta = pasta_cache()
-    caminho = os.path.join(pasta, 'fundo-%s.png' % chave(o, cores, larg, alt, e))
+    reg = list(reg or (0, 0, larg, alt))
+    caminho = os.path.join(pasta, 'fundo-%s.png' % chave(o, cores, larg, alt, e, reg))
     if not os.path.exists(caminho):
         os.makedirs(pasta, exist_ok=True)
         tmp = caminho + '.novo.png'
-        converte(o, cores, larg, alt, e).save(tmp)
+        converte(o, cores, larg, alt, e, reg).save(tmp)
         os.replace(tmp, caminho)
         for f in os.listdir(pasta):   # um por tela basta: os outros sao de antes
             if f.startswith('fundo-') and f != os.path.basename(caminho) and not f.endswith('.novo.png'):
@@ -186,12 +243,25 @@ def main(a):
     if a == ['nenhum']:
         _grava_fundo(None)
         return 0
+    if a[0] == 'monitor':
+        tema = paleta.le_tema()
+        if len(a) == 1:
+            print(monitor(tema))
+            return 0
+        if a[1] not in MONITORES:
+            print('monitor: %s' % ' | '.join(MONITORES), file=sys.stderr)
+            return 1
+        tema['monitor'] = a[1]
+        os.makedirs(paleta.pasta_config(), exist_ok=True)
+        paleta._grava(paleta.arq_tema(), json.dumps(tema, indent=2, ensure_ascii=False) + '\n')
+        return 0
     if a[0] == 'previa' and len(a) >= 4:
         larg, alt = (int(v) for v in (a[4] if len(a) > 4 else '1280x1024').split('x'))
         e = int(a[5]) if len(a) > 5 else 2
         o = dict(PADRAO, imagem=os.path.abspath(os.path.expanduser(a[1])), filtro=a[2])
         from PIL import Image
-        img = converte(o, paleta.atual(), larg, alt, e)
+        _, n = faixa(monitor(), os.cpu_count() or 1, alt // (8 * e))
+        img = converte(o, paleta.atual(), larg, alt, e, regiao(o, larg, alt, e, n))
         azul = Image.new('RGBA', img.size, paleta.rgb255(paleta.atual()[1]) + (255,))
         Image.alpha_composite(azul, img).convert('RGB').save(a[3])
         return 0
@@ -204,7 +274,7 @@ def main(a):
     resto = a[1:]
     if resto and not resto[0].startswith('--'):
         f['filtro'] = resto.pop(0)
-    while len(resto) >= 2 and resto[0] in ('--ajuste', '--posicao'):
+    while len(resto) >= 2 and resto[0] in ('--ajuste', '--posicao', '--area'):
         f[resto[0][2:]] = resto[1]
         resto = resto[2:]
     if resto:

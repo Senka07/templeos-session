@@ -221,6 +221,7 @@ class Estado:
         self.proc_antes = processos()
         self.escondidos = Escondidos()
         self.linhas = []
+        self.modo = 'compacto'
 
     def amostra_cpu(self):
         agora = tempos_cpu()
@@ -246,6 +247,8 @@ class Estado:
                          '___Lines______Reads_____Writes___'))
         L.append((WHITE, 'ProgressBars:%016X %016X %016X %016X' % (
             *(int(float(x) * 100) for x in load[:3]), rodando)))
+        # tamanho do monitor (papel.MONITORES), escolhido pelo Fundo
+        tarefas = {'completo': TAREFAS_POR_CPU, 'compacto': 1, 'minimo': 0}[self.modo]
         agora = processos()
         visiveis = self.escondidos.filtra(agora)
         fatias, t = fatias_cpu(), time.monotonic()
@@ -254,16 +257,18 @@ class Estado:
             daqui = [(p['cpu_t'] - self.proc_antes.get(pid, p)['cpu_t'], p['rss'], pid, p)
                      for pid, p in visiveis.items() if p['cpu'] == cpu]
             daqui.sort(reverse=True)
-            for _, _, pid, p in daqui[:TAREFAS_POR_CPU]:
-                L.append((YELLOW, '%-18s %-18s %-18s %-18s' % tuple((wchans(pid) + [''] * 4)[:4])))
+            for _, _, pid, p in daqui[:tarefas]:
+                if self.modo == 'completo':
+                    L.append((YELLOW, '%-18s %-18s %-18s %-18s' % tuple((wchans(pid) + [''] * 4)[:4])))
                 L.append((BROWN, '%-18s #%08X%010X %010X/%010X %04X:%02X:%08X' % (
                     p['comm'][:18], pid, pilha(pid), p['rss'], p['vsize'],
                     p['flags'] & 0xFFFF, min(p['threads'], 255), p['flags'])))
             por_s = int((fatias.get(cpu, 0) - self.fatias_antes.get(cpu, 0)) / dt)
             L.append((WHITE, 'CPU%02X %2d%% ContextSwaps/s:%9s' % (
                 cpu, self.cpu_carga.get(cpu, 0), '{:,}'.format(por_s))))
-        L.append((WHITE, '___Description____#__Task__UnusedStk__UsedMem__/_AllocMem_'
-                         '______Flags_____'))
+        if tarefas:
+            L.append((WHITE, '___Description____#__Task__UnusedStk__UsedMem__/_AllocMem_'
+                             '______Flags_____'))
         self.proc_antes, self.fatias_antes, self.fatias_t = agora, fatias, t
         self.linhas = L
         return True
@@ -443,52 +448,34 @@ PINTADO = '_TEMPLEOS_FUNDO_PINTADO'
 class Papel:
     """A imagem do papel de parede (papel.py), convertida para esta tela e paleta.
 
-    Segue o tema.json: escolher outra imagem ou filtro troca o fundo em ate 2 s.
-    A primeira conversao e na hora (a tela de boot espera o fundo pintado, entao
-    nao pisca azul antes); as outras numa thread, para o fundo nao parar.
+    O Fundo pede (pede()) quando o tema.json ou a tela mudam. O primeiro pedido
+    e atendido na hora (a tela de boot espera o fundo pintado, entao nao pisca
+    azul antes); os outros numa thread, para o fundo nao parar.
     """
     def __init__(self, ao_mudar):
         self.ao_mudar = ao_mudar
         self.superficie = None
-        self.tamanho = None
-        self.visto = None      # mtime do tema.json da ultima leitura
         self.pedido = None     # o que esta na tela ou sendo convertido
         self.erro = None
-        GLib.timeout_add_seconds(2, lambda: (self.confere(), True)[1])
 
-    def confere(self, tamanho=None, ja=False):
-        if tamanho:
-            self.tamanho = tamanho
-        try:
-            m = os.stat(paleta.arq_tema()).st_mtime_ns
-        except OSError:
-            m = 0
-        if m == self.visto and not tamanho:
-            return
-        self.visto = m
-        try:
-            o = papel.opcoes()
-            pedido = (json.dumps(o, sort_keys=True), self.tamanho) if o else None
-        except (ValueError, json.JSONDecodeError) as e:
-            self._avisa(e)
-            return
+    def pede(self, o, tamanho, reg, ja=False):
+        pedido = (json.dumps(o, sort_keys=True), tamanho, reg) if o else None
         if pedido == self.pedido:
             return
         self.pedido = pedido
         if o is None:
             self.superficie = None
             self.ao_mudar()
-            return
-        if ja:
+        elif ja:
             self._converte(o, pedido)
         else:
             threading.Thread(target=self._converte, args=(o, pedido), daemon=True).start()
 
     def _converte(self, o, pedido):
         try:
-            caminho = papel.pronto(o, list(PALETA), *self.tamanho, escala.E)
+            caminho = papel.pronto(o, list(PALETA), *pedido[1], escala.E, pedido[2])
         except Exception as e:   # imagem sumiu, formato estranho: fica o azul
-            GLib.idle_add(self._avisa, e)
+            GLib.idle_add(self.avisa, e)
             return
         if threading.current_thread() is threading.main_thread():
             self._carrega(caminho, pedido)
@@ -502,11 +489,12 @@ class Papel:
             self.ao_mudar()
         return False
 
-    def _avisa(self, e):
+    def avisa(self, e):
         if str(e) != self.erro:
             print('papel de parede:', e, file=sys.stderr)
             self.erro = str(e)
         self.superficie = None
+        self.pedido = None
         self.ao_mudar()
         return False
 
@@ -523,23 +511,61 @@ class Fundo(Gtk.Window):
         self.piscando = False
         self.pintado = False
         self.papel = Papel(self.queue_draw)
-        self.papel.confere((largura, altura), ja=True)
-        self.ajusta(largura, altura)
+        self.tema_visto = None
+        self.faixa = papel.linhas_monitor('compacto', NCPU)
+        self.ajusta(largura, altura, primeira=True)
+        GLib.timeout_add_seconds(2, lambda: (self.segue_tema(), True)[1])
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('button-press-event', self.clique)
         self.connect('draw', self.desenha)
         GLib.timeout_add(50, self.pisca)
         GLib.timeout_add(1000, lambda: (self.estado.amostra_tarefas(), self.queue_draw())[0])
 
-    def ajusta(self, largura, altura):
+    def ajusta(self, largura, altura, primeira=False):
         """Ocupa a tela inteira; chamado de novo quando a resolucao muda."""
         self.altura = altura
+        self.largura = largura
         tw, th = self.term.get_width(), self.term.get_height()
         self.botao = (largura - tw, altura - th, tw, th)
-        self.papel.confere((largura, altura))
+        self.segue_tema(forca=True, ja=primeira)
         self.set_default_size(largura, altura)
         self.resize(largura, altura)
         self.move(0, 0)
+        self.queue_draw()
+
+    def segue_tema(self, forca=False, ja=False):
+        """Tamanho do monitor e papel de parede do tema.json, para esta tela.
+
+        Relido quando o arquivo muda (olhado a cada 2 s) e quando a tela muda.
+        """
+        try:
+            m = os.stat(paleta.arq_tema()).st_mtime_ns
+        except OSError:
+            m = 0
+        if m == self.tema_visto and not forca:
+            return
+        self.tema_visto = m
+        try:
+            tema = paleta.le_tema()
+        except (ValueError, OSError) as e:   # JSON quebrado no meio da edicao
+            self.papel.avisa(e)
+            return
+        try:
+            pedido = papel.monitor(tema)
+        except ValueError as e:
+            print('monitor de tarefas:', e, file=sys.stderr)
+            pedido = 'compacto'
+        modo, self.faixa = papel.faixa(pedido, NCPU, self.altura // C)
+        if modo != self.estado.modo:
+            self.estado.modo = modo
+            self.estado.amostra_tarefas()
+        try:
+            o = papel.opcoes(tema)
+        except ValueError as e:
+            self.papel.avisa(e)
+            return
+        reg = papel.regiao(o, self.largura, self.altura, escala.E, self.faixa) if o else None
+        self.papel.pede(o, (self.largura, self.altura), reg, ja=ja)
         self.queue_draw()
 
     def pisca(self):
@@ -564,8 +590,9 @@ class Fundo(Gtk.Window):
             cr.set_source_surface(self.papel.superficie, 0, 0)
             cr.paint()
         lin = self.altura // C - 1
+        topo = max(1, self.altura // C - self.faixa)   # a faixa fixa do monitor
         for cor, s in self.estado.linhas:
-            if lin < 1:
+            if lin < topo:
                 break
             escreve(cr, 0, lin, s, cor, BLUE)
             lin -= 1
