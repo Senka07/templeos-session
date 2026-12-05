@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza os sprites (CSprite) embutidos nos documentos DolDoc do TempleOS."""
+"""Renders the sprites (CSprite) embedded in TempleOS DolDoc documents."""
 import math, re, struct, sys
 from PIL import Image, ImageDraw
 
@@ -20,8 +20,8 @@ def doc_bins(path):
         bins[num] = d[i:i+size]; i += size
     return text, bins
 
-def render(elems, font, scale=1, origem=False):
-    """origem=True devolve (imagem, x, y): onde o canto dela fica em relacao a origem do sprite."""
+def render(elems, font, scale=1, origin=False):
+    """origin=True returns (image, x, y): where its corner sits relative to the sprite's origin."""
     W = 1024; img = Image.new('RGBA', (W, W), (0,0,0,0)); dr = ImageDraw.Draw(img)
     O = W//2; col = (0,0,0,255); thick = 1; x0 = y0 = 0; p = 0
     def P(x, y): return (O+x+x0, O+y+y0)
@@ -102,7 +102,7 @@ def render(elems, font, scale=1, origem=False):
             vc, tc = struct.unpack_from('<ii', e, 12); size += vc*12 + tc*16
         p += size
     bb = img.getbbox()
-    if origem:
+    if origin:
         return (img.crop(bb), bb[0] - O, bb[1] - O) if bb else None
     return img.crop(bb) if bb else None
 

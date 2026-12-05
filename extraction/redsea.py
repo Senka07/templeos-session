@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extrai o sistema de arquivos RedSea de uma ISO do TempleOS e expande os .Z."""
+"""Extracts the RedSea file system from a TempleOS ISO and expands the .Z files."""
 import os, struct, sys
 
 ISO, OUT = sys.argv[1], sys.argv[2]
@@ -16,7 +16,7 @@ def expand(buf):
     base = [MAXE]*(MAXE+1); ch = [0]*(MAXE+1)
     for i in range(min_entry):
         ch[i] = i
-    kids = [set() for _ in range(MAXE+1)]  # hash[] do original: so recicla folhas
+    kids = [set() for _ in range(MAXE+1)]  # the original's hash[]: only recycles leaves
     st = dict(free_idx=min_entry, nbits=min_bits+1, free_limit=1 << (min_bits+1),
               cur=None, nxt=None, used=True)
     def get_entry():
@@ -56,8 +56,8 @@ def expand(buf):
             stack.append(last_ch); t = last
         else:
             t = code
-        # o fim da cadeia e code<min_table_entry, como no ArcExpandBuf; testar
-        # base!=MAXE parava cedo quando a entrada 4095 era prefixo de outra
+        # the chain ends at code<min_table_entry, as in ArcExpandBuf; testing
+        # base!=MAXE stopped early when entry 4095 was a prefix of another
         while t >= min_entry:
             stack.append(ch[t]); t = base[t]
         last_ch = ch[t]
@@ -87,7 +87,7 @@ def walk(clus, size, path):
                 try:
                     data = expand(data); p = p[:-2]
                 except Exception as ex:
-                    print('falhou', p, ex)
+                    print('failed', p, ex)
             open(p, 'wb').write(data)
 
 root = struct.unpack_from('<q', img, 50176+40)[0]
