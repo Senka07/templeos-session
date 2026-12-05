@@ -378,8 +378,32 @@ def segue(argumentos=None, antes=None, ao_mudar=None):
     confere()
     GLib.timeout_add_seconds(2, confere)
 
+# a ajuda do comando Paleta do zsh; cabe em 52 colunas
+AJUDA = """Paleta: as 16 cores da sessao TempleOS.
+Muda na hora (o Thunar so se nao tiver janela
+aberta). O menu da janela e o Alt+Tab so no
+proximo login.
+
+Uso:
+  Paleta           lista as paletas (a aplicada
+                   com *)
+  Paleta NOME      troca para ela
+  Paleta --help    esta ajuda
+
+Exemplos:
+  Paleta ambar
+  Paleta vga       volta a original
+
+Fica gravado em "paleta" de
+  %s
+La "cores" troca cores sozinhas por cima da
+paleta: o inicio de sessao/paleta.py explica."""
+
 if __name__ == '__main__':
     a = sys.argv[1:]
+    if a and a[0] in ('-h', '--help', 'ajuda'):
+        print(AJUDA % arq_tema().replace(os.path.expanduser('~'), '~', 1))
+        sys.exit(0)
     if not a or a == ['lista']:
         lista()
     elif a[0] == 'usa' and len(a) == 2:

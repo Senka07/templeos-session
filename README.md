@@ -399,7 +399,7 @@ A list of 16 colors instead of a name is a palette of your own, in the order
 BLACK, BLUE, GREEN, CYAN, RED, PURPLE, BROWN, LTGRAY, DKGRAY, LTBLUE, LTGREEN,
 LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE. `"cores": {"BLUE": "#202060"}` changes
 single colors on top of either. In the session terminal, `Paleta` lists them
-and `Paleta ambar` switches. From anywhere else:
+and `Paleta ambar` switches (`Paleta --help` explains it). From anywhere else:
 
 ```sh
 python3 sessao/paleta.py usa ambar   # writes tema.json and applies
@@ -430,6 +430,7 @@ filter:
 ```sh
 Fundo ~/Pictures/lain.png traco --posicao direita   # in the session terminal
 Fundo nenhum                                          # back to plain blue
+Fundo --help                                          # all the options, with examples
 python3 sessao/papel.py previa img.png cores out.png  # just convert, to look at it
 ```
 
@@ -491,6 +492,7 @@ Fonte thunar 16
 Fonte escala 3                          # or auto
 Fonte lista vga                         # monospace fonts with "vga" in the name
 Fonte padrao                            # back to the defaults (or: Fonte padrao terminal)
+Fonte --help
 ```
 
 That's `sessao/fontes.py`, which writes `tema.json` and applies it the same way

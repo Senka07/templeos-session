@@ -51,6 +51,58 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 import paleta
 
+# a ajuda do comando Fundo do zsh (Fundo --help); cabe em 52 colunas, a
+# largura do terminal no arranjo do boot
+AJUDA = """Fundo: papel de parede da sessao TempleOS.
+Muda na hora, sem reiniciar nada: o fundo olha o
+tema.json a cada 2 s.
+
+Uso:
+  Fundo                  mostra o que esta aplicado
+  Fundo IMAGEM [FILTRO] [OPCOES]
+                         poe a imagem no fundo
+  Fundo nenhum           volta ao azul liso
+  Fundo monitor [MODO]   tamanho do monitor de
+                         tarefas: completo, compacto
+                         ou minimo
+  Fundo previa IMAGEM FILTRO SAIDA.png
+                         so gera a imagem, para ver
+  Fundo --help           esta ajuda
+
+FILTRO e OPCOES que nao forem ditos ficam como
+estavam.
+
+FILTRO:
+  traco    so o desenho, em azul e branco
+  cores    as 16 cores da paleta, pontilhadas
+  livre    a imagem como ela e
+
+OPCOES:
+  --ajuste caber     a imagem inteira, azul em volta
+           cobrir    enche a area, corta o que sobra
+  --posicao centro|esquerda|direita
+                     caber: para onde vai a imagem
+                     cobrir: que lado fica
+  --area livre       entre a linha de status e o
+                     monitor de tarefas
+         tela        a tela toda, monitor por cima
+
+Exemplos:
+  Fundo ~/Imagens/x.png
+  Fundo ~/Imagens/x.png cores --ajuste cobrir
+  Fundo ~/Imagens/x.png --area tela
+  Fundo monitor minimo
+
+Fica gravado na secao "fundo" de
+  %s
+que tambem pode ser editado a mao. As cores do
+traco (tinta, papel, sombra) so por la: o inicio
+de sessao/papel.py explica."""
+
+def ajuda(saida=sys.stdout):
+    arq = paleta.arq_tema().replace(os.path.expanduser('~'), '~', 1)
+    print(AJUDA % arq, file=saida)
+
 VERSAO = 3   # sobe quando a conversao mudar, para o cache velho nao valer
 FILTROS = ('traco', 'cores', 'livre')
 AJUSTES = ('caber', 'cobrir')
@@ -236,13 +288,16 @@ def _grava_fundo(f):
     paleta._grava(paleta.arq_tema(), json.dumps(tema, indent=2, ensure_ascii=False) + '\n')
 
 def main(a):
+    if a and a[0] in ('-h', '--help', 'ajuda'):
+        ajuda()
+        return 0
     if not a:
         try:
             o = opcoes()
         except ValueError as e:
             print(e)
             return 1
-        print('azul liso' if o is None else '%(imagem)s  filtro %(filtro)s, %(ajuste)s, %(posicao)s' % o)
+        print('azul liso' if o is None else '%(imagem)s\n  filtro %(filtro)s, ajuste %(ajuste)s, posicao %(posicao)s, area %(area)s' % o)
         return 0
     if a == ['nenhum']:
         _grava_fundo(None)
@@ -271,7 +326,7 @@ def main(a):
         return 0
     imagem = os.path.expanduser(a[0])
     if not os.path.isfile(imagem):
-        print('nao achei a imagem %s' % imagem, file=sys.stderr)
+        print('nao achei a imagem %s (Fundo --help mostra o uso)' % imagem, file=sys.stderr)
         return 1
     f = dict((paleta.le_tema().get('fundo') or {}))
     f['imagem'] = os.path.abspath(imagem)
@@ -282,7 +337,8 @@ def main(a):
         f[resto[0][2:]] = resto[1]
         resto = resto[2:]
     if resto:
-        print(__doc__.split('Uso:')[1].rstrip(), file=sys.stderr)
+        print('nao entendi: %s' % ' '.join(resto), file=sys.stderr)
+        ajuda(sys.stderr)
         return 2
     try:
         opcoes({'fundo': f})

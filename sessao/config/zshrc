@@ -31,12 +31,16 @@ Man() {
 
 # Paleta, Paleta ambar: lista as paletas ou troca a da sessao (sessao/paleta.py)
 Paleta() {
-  if (( $# )); then python3 '@RAIZ@/sessao/paleta.py' usa "$1"
-  else python3 '@RAIZ@/sessao/paleta.py'; fi
+  case $1 in
+    '') python3 '@RAIZ@/sessao/paleta.py' ;;
+    -h|--help|ajuda) python3 '@RAIZ@/sessao/paleta.py' --help ;;
+    *) python3 '@RAIZ@/sessao/paleta.py' usa "$1" ;;
+  esac
 }
 
 # Fundo ~/img.png [traco|cores|livre]: papel de parede (sessao/papel.py);
-# Fundo nenhum volta ao azul, Fundo sozinho mostra o atual
+# Fundo nenhum volta ao azul, Fundo sozinho mostra o atual.
+# Fundo, Paleta e Fonte aceitam --help.
 Fundo() { python3 '@RAIZ@/sessao/papel.py' "$@" }
 
 # Fonte: o que esta aplicado; Fonte terminal [NOME] 16, Fonte thunar 8,

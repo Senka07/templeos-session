@@ -230,7 +230,42 @@ def escolhe(alvo, valor):
     mostra()
     return True
 
+# a ajuda do comando Fonte do zsh; cabe em 52 colunas
+AJUDA = """Fonte: fontes, tamanhos e escala da sessao.
+Muda na hora; o Thunar so se nao tiver janela
+aberta.
+
+Uso:
+  Fonte                     o que esta aplicado
+  Fonte terminal [FONTE] PX fonte do terminal
+  Fonte thunar [FONTE] PX   fonte do Thunar
+  Fonte escala auto|1|2|3|4 tamanho do pixel do
+                            TempleOS (molduras,
+                            menu, fundo)
+  Fonte padrao [terminal|thunar|escala]
+                            volta ao de fabrica
+                            (sem nome: tudo)
+  Fonte lista [TRECHO]      fontes monoespacadas
+                            instaladas
+  Fonte --help              esta ajuda
+
+Sem FONTE, so o tamanho muda. Temple Std sai com
+todos os tracos iguais em 8, 16, 24 px.
+
+Exemplos:
+  Fonte terminal 16
+  Fonte terminal "Ac437 IBM VGA 8x16" 16
+  Fonte lista vga
+  Fonte escala auto
+
+Fica gravado em
+  %s"""
+
 def main(a):
+    if a and a[0] in ('-h', '--help', 'ajuda'):
+        import paleta
+        print(AJUDA % paleta.arq_tema().replace(os.path.expanduser('~'), '~', 1))
+        return True
     if not a:
         mostra()
     elif a[0] == 'lista' and len(a) <= 2:
