@@ -81,7 +81,7 @@ def menu(text, default_comment):
     text = rename_variables(text)
     if default_comment:
         text = re.sub(r'("_comment"\s*:\s*)"(?:\\.|[^"\\])*"',
-                      lambda m: m[1] + json.dumps(default_comment, ensure_ascii=False), text, 1)
+                      lambda m: m[1] + json.dumps(default_comment, ensure_ascii=False), text, count=1)
     json.loads(text)   # still valid, or the migration stops here
     return text
 
