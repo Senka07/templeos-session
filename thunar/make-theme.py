@@ -249,6 +249,14 @@ treeview.view:drop(active) { border: 2px solid @ltblue; }
   border: 2px solid @ltblue;
   background-color: alpha(@ltblue, 0.25);
 }
+/* The icon grid (ExoIconView) draws it as the .rubberband class on the view
+   itself: without .view.rubberband it takes .view's white background, white on
+   white. And 1px: while dragging it only repaints 1px around the rectangle, a
+   wider border leaves a trail of the old ones inside. */
+.view.rubberband, .rubberband {
+  border: 1px solid @ltblue;
+  background-color: alpha(@ltblue, 0.25);
+}
 .sidebar, .shortcuts-pane treeview { background-color: @white; }
 
 /* ---- dividers, scrolling, tabs ---- */

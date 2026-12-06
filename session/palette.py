@@ -254,10 +254,12 @@ def reload(session_env, frames=True, kitty=True, thunar=True):
         other = 'TempleOS-1x' if theme != 'TempleOS-1x' else 'TempleOS'
         subprocess.run(q + ['-s', other], env=session_env)
         subprocess.run(q + ['-s', theme], env=session_env)
-    # kitty reads its config again on SIGUSR1; only the session's (its --config)
+    # kitty reads its config again on SIGUSR1; only the session's: its --config,
+    # or KITTY_CONFIG_DIRECTORY for the ones Thunar opens (thunar.sh)
     conf = os.path.join(cfg, 'kitty.conf').encode()
     for pid, cmd in _processes():
-        if kitty and cmd and os.path.basename(cmd[0]) == b'kitty' and conf in cmd:
+        if kitty and cmd and os.path.basename(cmd[0]) == b'kitty' and (
+                conf in cmd or _environ(pid).get('KITTY_CONFIG_DIRECTORY') == cfg):
             os.kill(pid, signal.SIGUSR1)
     # Thunar: GTK only reads the CSS when it starts. With no window open, restart the daemon.
     if thunar and any(cmd and os.path.basename(cmd[0]) == b'thunar' for _, cmd in _processes()):
