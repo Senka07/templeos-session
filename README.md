@@ -433,6 +433,29 @@ reader and open terminals change within a couple of seconds, without logging
 out. A `theme.json` edited by hand and not applied takes effect at the next
 login.
 
+Emacs gets a theme for each palette too, in `~/.config/templeos/emacs/`:
+`templeos-vga`, `templeos-gray`, `templeos-amber`, `templeos-green`,
+`templeos-night` and `templeos-lain`, plus `templeos-own` when the palette is
+your own. They're one theme, `emacs/templeos-vga-theme.el`, with the original
+editor's syntax colors (`DOC_COLOR_*` in `Kernel/KernelA.HH`), copied once per
+palette. Its faces only ask for colors by name, like the rest of the session,
+so in the dark palettes the text is light without a second theme to keep. To
+have Emacs follow the palette, add this to your init file after your own
+theme:
+
+```elisp
+(when (getenv "TEMPLEOS_SESSION")
+  (load "~/.config/templeos/emacs/templeos-session" t t)
+  (when (fboundp 'templeos-session-follow)
+    (templeos-session-follow)))
+```
+
+From then on, switching palettes changes the theme of every Emacs already open
+within a second. If you'd rather keep your own Emacs theme, the Emacs line in
+Settings switches between "follows the palette" and "keeps its theme"
+(`"emacs": "keep"` in `theme.json`, or `Palette emacs keep` in the terminal).
+The themes stay there either way, for `M-x load-theme` in any session.
+
 `theme.json` can also put a picture behind the task monitor. The original's
 wallpaper is plain blue, but the picture is drawn its way: converted at the
 TempleOS resolution (the screen divided by the scale, 640x512 on 1280x1024),

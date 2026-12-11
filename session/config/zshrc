@@ -34,6 +34,7 @@ Palette() {
   case $1 in
     '') python3 '@ROOT@/session/palette.py' ;;
     -h|--help|help) python3 '@ROOT@/session/palette.py' --help ;;
+    emacs) python3 '@ROOT@/session/palette.py' "$@" ;;
     *) python3 '@ROOT@/session/palette.py' use "$1" ;;
   esac
 }

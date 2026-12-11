@@ -21,7 +21,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, Gio
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import palette, fonts, wallpaper, scale
+import palette, fonts, wallpaper, scale, emacs
 from doc import Doc, span, link
 from text import C, BLUE, RED, WHITE, PURPLE, LTBLUE, to_glyphs
 
@@ -126,6 +126,13 @@ class Settings(Doc):
         f.append(('Colors', 'Palette', None,
                   [(name, lambda n=name: self.run(['palette.py', 'use', n]), name == p)
                    for name in every]))
+        try:
+            e = emacs.mode(theme)
+        except ValueError:
+            e = None
+        f.append((None, 'Emacs', None,
+                  [(text, lambda v=v: self.run(['palette.py', 'emacs', v]), v == e)
+                   for v, text in (('follow', 'follows the palette'), ('keep', 'keeps its theme'))]))
 
         try:
             o = wallpaper.options(theme)

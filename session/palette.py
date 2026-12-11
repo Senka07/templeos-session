@@ -23,11 +23,14 @@ config (SIGUSR1), Thunar restarts if it has no window open, and the
 background, shortcuts, notifications and AutoComplete see palette.txt change
 and restart themselves (follow()). xfwm4's window menu and Alt+Tab are GTK
 and only read their CSS when they start: they change at the next login.
+Emacs gets a theme per palette (emacs.py) and, unless theme.json says
+"emacs": "keep", changes to the applied one by itself.
 
 Usage:
   palette.py                 lists the palettes (the applied one with *)
   palette.py use NAME        chooses and applies
   palette.py apply           applies whatever theme.json says
+  palette.py emacs [follow|keep]   Emacs follows the palette, or keeps its theme
   palette.py check [NAME]    contrast of the color pairs the session uses
   palette.py install HOME    (install.sh) generates everything in a HOME, telling no one
 """
@@ -160,7 +163,7 @@ def check(colors):
 # --- generate and apply --------------------------------------------------------
 
 def generate(colors, home, fonts_=None):
-    """Themes, icons, terminal and fastfetch logo with these colors, in a HOME.
+    """Themes, icons, terminal, fastfetch logo and Emacs themes with these colors.
 
     fonts_: the terminal and Thunar fonts (fonts.py); default, the applied ones.
     """
@@ -189,6 +192,8 @@ def generate(colors, home, fonts_=None):
             c = px[x, y]
             px[x, y] = remap.get(c[:3], c[:3]) + (c[3],)
     logo.save(os.path.join(cfg, 'logo-fastfetch.png'))
+    import emacs
+    emacs.generate(colors)
 
 def _write(path, text):
     """Replaces the file in one go: whoever reads it midway never sees half."""
@@ -282,7 +287,7 @@ def apply(login=False, home=None, force=False):
     theme.json, login goes on with the default for the broken part; outside
     login, nothing changes.
     """
-    import fonts
+    import fonts, emacs
     try:
         theme = read_theme()
     except json.JSONDecodeError as e:
@@ -304,17 +309,26 @@ def apply(login=False, home=None, force=False):
         if not login:
             return False
         fonts_ = fonts.applied() if os.path.exists(fonts.applied_file()) else fonts.DEFAULTS
+    try:
+        emacs.mode(theme)
+    except ValueError as e:
+        print('emacs: %s: %s' % (theme_file(), e), file=sys.stderr)
+        if not login:
+            return False
+        theme = dict(theme, emacs='follow')
     before = fonts.applied() if os.path.exists(fonts.applied_file()) else None
     new_colors = _read_applied() != colors
     new = {k: before is None or before[k] != fonts_[k] for k in fonts.TARGETS}
     if force or new_colors or any(new.values()):
         generate(colors, home or os.path.expanduser('~'), fonts_)
-    elif not login and before == fonts_:
-        print('(nothing changed)')
     if force or new_colors:
         _write(applied_file(), '\n'.join(colors) + '\n')
     if force or before != fonts_:
         fonts.write_applied(fonts_)   # the scale takes effect from here (scale.follow)
+    # after palette.txt: Emacs, watching this file, loads a theme already written
+    new_emacs = emacs.choose(theme, colors, always=force or new_colors)
+    if not login and not (new_colors or new_emacs) and before == fonts_:
+        print('(nothing changed)')
     if not login and (new_colors or any(new.values())):
         env = session_environment()
         if env:
@@ -335,6 +349,27 @@ def use(name):
     if theme.get('colors'):
         print('the "colors" swaps in theme.json still apply on top:',
               ', '.join(theme['colors']))
+    os.makedirs(config_dir(), exist_ok=True)
+    _write(theme_file(), json.dumps(theme, indent=2, ensure_ascii=False) + '\n')
+    return apply()
+
+def emacs_mode(choice=None):
+    """Without choice, says which it is; with follow or keep, saves and applies."""
+    import emacs
+    theme = read_theme()
+    if choice is None:
+        try:
+            m = emacs.mode(theme)
+        except ValueError as e:
+            print('emacs: %s' % e, file=sys.stderr)
+            return False
+        print('follow: Emacs changes theme with the palette' if m == 'follow' else
+              'keep: Emacs keeps the theme of its init file')
+        return True
+    if choice not in emacs.CHOICES:
+        print('emacs: follow or keep, not "%s"' % choice, file=sys.stderr)
+        return False
+    theme['emacs'] = choice
     os.makedirs(config_dir(), exist_ok=True)
     _write(theme_file(), json.dumps(theme, indent=2, ensure_ascii=False) + '\n')
     return apply()
@@ -395,6 +430,11 @@ Usage:
   Palette          lists the palettes (the applied
                    one with *)
   Palette NAME     switches to it
+  Palette emacs keep
+                   Emacs keeps its own theme
+  Palette emacs follow
+                   Emacs changes theme with the
+                   palette (the default)
   Palette --help   this help
 
 Examples:
@@ -415,6 +455,8 @@ if __name__ == '__main__':
         list_palettes()
     elif a[0] == 'use' and len(a) == 2:
         sys.exit(0 if use(a[1]) else 1)
+    elif a[0] == 'emacs' and len(a) <= 2:
+        sys.exit(0 if emacs_mode(a[1] if len(a) == 2 else None) else 1)
     elif a[0] == 'apply':
         sys.exit(0 if apply(login='--login' in a) else 1)
     elif a[0] == 'install' and len(a) == 2:
