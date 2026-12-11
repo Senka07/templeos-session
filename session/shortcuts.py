@@ -692,6 +692,10 @@ def follow_resolution(menu, boot):
 
 # ---------------------------------------------------------------- keys
 def main():
+    # Everything launched from here inherits this directory, and Thunar or a
+    # terminal with no path opens in it. When the shortcuts are restarted from
+    # some other shell (--no-arrange), that would be wherever that shell was.
+    os.chdir(os.path.expanduser('~'))
     cfg = json.load(open(config('menu.json')))
     menu = PersonalMenu(cfg)
     if '--no-arrange' not in sys.argv:  # to restart only the shortcuts with the session running
