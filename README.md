@@ -261,6 +261,7 @@ DolDoc editor, which is in every window; here they are global.
 | F6 | God Song |
 | Ctrl+Alt+Delete | Log Out |
 | Ctrl+Alt+L | lock the screen (not in the original, which has no lock) |
+| Super+C | Settings: palette, wallpaper, fonts and scale (not in the original) |
 | Ctrl+F1 to F10 | in the terminal, swap the word for AutoComplete's F01 to F10 |
 | Ctrl+0 to 9 | in the terminal, swap the word for dictionary word 0 to 9 |
 | Ctrl+Shift+0 to 9 | that dictionary word's definition |
@@ -322,8 +323,9 @@ many seconds, so a problem with your password setup can't lock you out:
 `~/.local/share/themes/TempleOS`, `~/.local/share/themes/TempleOS-Thunar`,
 `~/.local/share/icons/TempleOS` (the cursor),
 `~/.local/share/icons/TempleOS-Thunar`, `~/.local/share/fonts/TempleStd.ttf`,
-`~/.config/fontconfig/conf.d/60-templeos.conf` and `~/.config/templeos/`.
-The session also runs its own D-Bus with its own xfconf, so the xfwm4 settings
+`~/.config/fontconfig/conf.d/60-templeos.conf`, `~/.config/templeos/` and
+`~/.local/share/applications/templeos-settings.desktop` (with `OnlyShowIn`, so
+other desktops don't list it). The session also runs its own D-Bus with its own xfconf, so the xfwm4 settings
 of a normal XFCE session stay as they were.
 
 ### Trying it without logging out
@@ -358,6 +360,16 @@ covered.
 
 Everything you'd want to change is in `~/.config/templeos/`. These files are
 copied there the first time and never overwritten after that.
+
+The colors, the wallpaper and the fonts also have a window. Super+C opens
+Settings, and it's in the app finder too as "TempleOS Settings" (only inside
+this session). It's a DolDoc page: arrows or Tab pick the line, left and right
+pick the option, Enter or a click applies it right away, Esc closes. Choosing
+a picture or a font opens a list where typing filters it, and Backspace on an
+empty filter goes up a folder. The window doesn't keep anything of its own: it
+runs the same `Palette`, `Wallpaper` and `Font` commands described below, so
+`theme.json` stays the one place where the choices live, and if you edit it
+by hand the window catches up in a couple of seconds.
 
 `session.conf` has the keyboard layout (the session doesn't run xfsettingsd,
 so it won't pick up the layout from XFCE), the locker fallback, the minutes
@@ -839,7 +851,8 @@ sudo rm /usr/share/xsessions/templeos.desktop
 rm -r ~/.local/share/themes/TempleOS ~/.local/share/icons/TempleOS \
       ~/.local/share/themes/TempleOS-Thunar ~/.local/share/icons/TempleOS-Thunar \
       ~/.local/share/fonts/TempleStd.ttf \
-      ~/.config/fontconfig/conf.d/60-templeos.conf ~/.config/templeos
+      ~/.config/fontconfig/conf.d/60-templeos.conf ~/.config/templeos \
+      ~/.local/share/applications/templeos-settings.desktop
 ```
 
 ## Credits

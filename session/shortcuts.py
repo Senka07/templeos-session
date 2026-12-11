@@ -27,7 +27,8 @@ D (debugger), F (Cyrillic font), V (VGA flush).
 Outside the original, the program shortcuts from config/programs.json (the
 same as in a regular XFCE session, where xfsettingsd is the one firing them;
 a copy in ~/.config/templeos/ wins). Plus Windows+1..4 (workspace),
-Windows+Shift+1..4 (takes the window along) and Windows+W (close). They live
+Windows+Shift+1..4 (takes the window along), Windows+W (close) and
+Windows+C (the Settings window, settings.py). They live
 here and not in xfwm4 because Windows alone is already grabbed by this
 process: while it's held the whole keyboard comes here, and xfwm4 would never
 see Windows+1.
@@ -505,6 +506,10 @@ def ascii_table():
                       span(' '.join(chr(r * 16 + c) for c in range(16)))])
     Doc('ASCII', 38, 20, lines).show_all()
 
+def settings():
+    # A process of its own too; with it already open, Super+C brings it to the front
+    run('python3 %s' % shlex.quote(os.path.join(HERE, 'settings.py')))
+
 def help_reader():
     # A process of its own: a document that crashes the reader doesn't take the shortcuts along
     run('python3 %s' % shlex.quote(os.path.join(HERE, 'reader.py')))
@@ -711,7 +716,7 @@ def main():
         ('m', x11.CTRL): menu.toggle,
         ('F7', 0): latch, ('F7', x11.SHIFT): god_passage, ('F6', 0): god_song,
         ('Delete', C_A): log_out, ('w', x11.SUPER): close_focused, ('l', C_A): lock,
-        ('F1', x11.SUPER): help_reader,
+        ('F1', x11.SUPER): help_reader, ('c', x11.SUPER): settings,
         ('z', C_A): ctrl_alt_z, ('z', C_A | x11.SHIFT): zoom_out,
         ('g', C_A): ctrl_alt_g, ('g', C_A | x11.SHIFT): grid_off,
         ('XF86AudioRaiseVolume', 0): lambda: media.volume(+1),

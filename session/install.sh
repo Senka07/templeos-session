@@ -6,6 +6,7 @@
 #   ~/.local/share/icons/TempleOS (cursor)   ~/.local/share/icons/TempleOS-Thunar
 #   ~/.local/share/fonts/TempleStd.ttf
 #   ~/.config/fontconfig/conf.d/60-templeos.conf   ~/.config/templeos/
+#   ~/.local/share/applications/templeos-settings.desktop (only shown in the session)
 # and makes build/templeos.desktop, the login manager's entry.
 set -e
 D=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,6 +42,11 @@ if ! gcc -O2 -Wall -I"$CFG" -o "$CFG/lock" "$D/lock/lock.c" -lX11 -lpam 2>"$CFG/
   echo "warning: could not build lock/lock.c (see $CFG/lock.log); Ctrl+Alt+L falls back to dm-tool" >&2
 fi
 sed "s|@CFG@|$CFG|g" "$D/session/config/fastfetch.jsonc" > "$CFG/fastfetch.jsonc"
+# The Settings window (session/settings.py) in the app finder; OnlyShowIn
+# keeps it out of other desktops' menus
+mkdir -p "$H/.local/share/applications"
+sed "s|@ROOT@|$D|g" "$D/session/templeos-settings.desktop" \
+  > "$H/.local/share/applications/templeos-settings.desktop"
 # The files people edit are only copied the first time
 for f in menu.json programs.json session.conf theme.json; do
   [ -e "$CFG/$f" ] || cp "$D/session/config/$f" "$CFG/"

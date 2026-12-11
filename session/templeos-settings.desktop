@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TempleOS Settings
+Comment=Palette, wallpaper, fonts and sizes of the TempleOS session
+Exec=python3 @ROOT@/session/settings.py
+Icon=@ROOT@/data/menu/TempleOS.png
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=settings;config;configuration;palette;wallpaper;font;scale;theme;
+OnlyShowIn=TempleOS;
