@@ -35,7 +35,7 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib  # noqa: F401 (GdkX11 gives win
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, tray, scale, palette, wallpaper, threading
+import x11, tray, scale, palette, wallpaper, sounds, threading
 from text import C, ROOT, PALETTE, BLUE, BROWN, WHITE, YELLOW, rgb, write, to_glyphs
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
@@ -305,6 +305,7 @@ class StatusLine(Gtk.Window):
         self.places = []    # (column, item) of the tray in the last drawing
         self.hover = None   # item under the pointer: its title takes the key field
         self.fit(width)
+        self.desktop = self.workspaces()[1]   # a change plays the "workspace" sound
         GLib.timeout_add(33, self.frame)
 
     def fit(self, width):
@@ -367,6 +368,12 @@ class StatusLine(Gtk.Window):
         if SHOW_KEY:
             self.keyboard.update()
         self.tray.x_events()
+        # whoever switched (Win+1..4, a click here, xfwm4's keys, a window
+        # asking for focus elsewhere), it shows up here
+        desktop = self.workspaces()[1]
+        if desktop != self.desktop:
+            self.desktop = desktop
+            sounds.play('workspace')
         self.queue_draw()
         return True
 
@@ -447,6 +454,19 @@ def term_button():
     return n
 
 PAINTED = '_TEMPLEOS_BACKGROUND_PAINTED'
+LOGIN_SOUND = '_TEMPLEOS_LOGIN_SOUND'
+
+def login_sound():
+    """The "login" sound, when the background first shows up: once per session.
+
+    This process execs itself again when the scale changes, and may be
+    restarted by hand; the root keeps the session's number (session.sh's PID,
+    TEMPLEOS_WM_PID), so neither of those plays it a second time.
+    """
+    session = int(os.environ.get('TEMPLEOS_WM_PID') or 0)
+    if (x11.get_property(x11.ROOT, LOGIN_SOUND) or [None])[0] != session:
+        x11.set_cardinals(x11.ROOT, LOGIN_SOUND, [session])
+        sounds.play('login')
 
 class Picture:
     """The wallpaper picture (wallpaper.py), converted for this screen and palette.
@@ -608,6 +628,7 @@ class Background(Gtk.Window):
             # the boot screen (boot.py) waits for this to leave; the PID, so it
             # doesn't trust the notice of an earlier session on the same X
             GLib.idle_add(lambda: x11.set_cardinals(x11.ROOT, PAINTED, [os.getpid()]) and False)
+            login_sound()
         return True
 
 def main():

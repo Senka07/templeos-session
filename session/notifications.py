@@ -22,11 +22,14 @@ The "value" hint (0 to 100, what volume and brightness notifications send)
 becomes a bar of blocks. A notification that replaces another of the same
 size (replaces_id) swaps the text in the same window, without flashing.
 
-A critical notification (urgency 2) comes with the original's Beep, the PC
-speaker at Snd(62) for half a second. Once per notification: an update of one
-that was already critical (a draining battery, for example) doesn't beep
-again. The app can ask for silence with the suppress-sound hint;
-TEMPLEOS_BEEP=0 silences all of them.
+Each notification plays a sound on arrival (sounds.py): "critical" for
+urgency 2, by default the original's Beep, the PC speaker at Snd(62) for half
+a second; "volume-keys" for one with the value hint; "notification" for the rest.
+Once per notification: an update of one that was already critical (a
+draining battery, for example) doesn't beep again, and neither does a
+replaced one, except the volume bar, which ticks at each step. The app can
+ask for silence with the suppress-sound hint; TEMPLEOS_BEEP=0 silences the
+critical ones.
 """
 import html, os, re, sys, textwrap, warnings
 import gi
@@ -35,7 +38,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, music, scale, palette
+import x11, sounds, scale, palette
 from doc import Doc, span, button
 from text import C, RED, WHITE, LTBLUE, write, to_glyphs
 
@@ -62,8 +65,6 @@ INNER = COLS - 4             # text columns: the frame and one space on each sid
 MAX_BODY = 6                 # lines
 MAX_ON_SCREEN = 5
 MAX_QUEUED = 20
-BEEP = os.environ.get('TEMPLEOS_BEEP', '1') != '0'
-BEEP_INTERVAL = 2.0          # s; a burst of critical notifications beeps once
 DEFAULT_MS = 8000
 EXPIRED, DISMISSED, REQUESTED = 1, 2, 3   # NotificationClosed reasons
 # single-line frame glyphs (see BORDERS in xfwm4/make-theme.py)
@@ -180,7 +181,6 @@ class Center:
         self.active, self.queue, self.next_id = [], [], 1
         self.connection = None
         self.origin = {}   # ident -> connection it came from (signals go back through it)
-        self.last_beep = 0.0
         self.node = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0]
         screen = Gdk.Screen.get_default()
         screen.connect('size-changed', self.screen_changed)
@@ -269,10 +269,17 @@ class Center:
         if not replaces:
             self.next_id += 1
         self.origin[ident] = con
-        # Beep on arrival, even with the screen locked: the sound warns without
-        # showing the text, which waits in the queue.
-        if critical and not quiet and not self.was_critical(ident):
-            self.beep()
+        # The sound on arrival, even with the screen locked: it warns without
+        # showing the text, which waits in the queue. A burst of them sounds
+        # once (sounds.SPACING).
+        if not quiet:
+            if critical:
+                if not self.was_critical(ident):
+                    sounds.play('critical')
+            elif data['value'] is not None:
+                sounds.play('volume-keys')
+            elif not replaces:
+                sounds.play('notification')
         self.show_or_queue(ident, data)
         return ident
 
@@ -285,12 +292,6 @@ class Center:
             if i == ident:
                 return data['critical']
         return False
-
-    def beep(self):
-        now = GLib.get_monotonic_time() / 1e6
-        if BEEP and now - self.last_beep >= BEEP_INTERVAL:
-            self.last_beep = now
-            music.beep()
 
     def close(self, ident):
         for a in self.active:

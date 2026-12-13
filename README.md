@@ -101,12 +101,13 @@ While the screen is locked they wait in a queue, so nobody reads them over your
 shoulder.
 
 A critical notification comes with the beep TempleOS gives when something goes
-wrong, the PC speaker at `Snd(62)` for half a second. It beeps when the
-notification arrives, even with the screen locked, since the sound gives away
-nothing of the text. An update to one that was already critical (a battery
-going down) doesn't beep again, a burst of them beeps once, and an app can
-ask for silence with the `suppress-sound` hint. `TEMPLEOS_BEEP=0` in
-`session.conf` keeps them all quiet.
+wrong, the PC speaker at `Snd(62)` for half a second, and the others with a
+short blip (both can be changed, see the session sounds under Making it
+yours). It sounds when the notification arrives, even with the screen locked,
+since the sound gives away nothing of the text. An update to one that was
+already critical (a battery going down) doesn't beep again, a burst of them
+sounds once, and an app can ask for silence with the `suppress-sound` hint.
+`TEMPLEOS_BEEP=0` in `session.conf` keeps the critical ones quiet.
 
 The volume and media keys work too, since there's no XFCE panel here to catch
 them. Volume goes in steps of 5% (1% with Shift) through `wpctl`, and shows as
@@ -261,7 +262,7 @@ DolDoc editor, which is in every window; here they are global.
 | F6 | God Song |
 | Ctrl+Alt+Delete | Log Out |
 | Ctrl+Alt+L | lock the screen (not in the original, which has no lock) |
-| Super+C | Settings: palette, wallpaper, fonts and scale (not in the original) |
+| Super+C | Settings: palette, wallpaper, fonts, scale and sounds (not in the original) |
 | Ctrl+F1 to F10 | in the terminal, swap the word for AutoComplete's F01 to F10 |
 | Ctrl+0 to 9 | in the terminal, swap the word for dictionary word 0 to 9 |
 | Ctrl+Shift+0 to 9 | that dictionary word's definition |
@@ -361,13 +362,13 @@ covered.
 Everything you'd want to change is in `~/.config/templeos/`. These files are
 copied there the first time and never overwritten after that.
 
-The colors, the wallpaper and the fonts also have a window. Super+C opens
+The colors, the wallpaper, the fonts and the sounds also have a window. Super+C opens
 Settings, and it's in the app finder too as "TempleOS Settings" (only inside
 this session). It's a DolDoc page: arrows or Tab pick the line, left and right
 pick the option, Enter or a click applies it right away, Esc closes. Choosing
 a picture or a font opens a list where typing filters it, and Backspace on an
 empty filter goes up a folder. The window doesn't keep anything of its own: it
-runs the same `Palette`, `Wallpaper` and `Font` commands described below, so
+runs the same `Palette`, `Wallpaper`, `Font` and `Sound` commands described below, so
 `theme.json` stays the one place where the choices live, and if you edit it
 by hand the window catches up in a couple of seconds.
 
@@ -553,11 +554,53 @@ no window open, and a new scale restarts the wallpaper, shortcuts,
 notifications and AutoComplete in it within two seconds. The first terminal's
 size at login is worked out from the cell of the chosen font.
 
+The session has sounds too, played on the PC speaker the way TempleOS plays
+everything: a square wave, one note at a time. The original only beeps when
+something goes wrong and plays the God Song on F6; here each event of the
+session has its own:
+
+| event | when | default |
+|---|---|---|
+| `login` | the wallpaper shows up after the boot screen | `chime` |
+| `logout` | Log Out, before the session closes | `farewell` |
+| `lock` / `unlock` | the screen locks, the right password | `close` / `open` |
+| `notification` | a notification arrives | `blip` |
+| `critical` | a critical one arrives | `beep`, the original's `Snd(62)` |
+| `volume-keys` | the volume keys | `tock` |
+| `workspace` | switching to another workspace | `tick` |
+
+A sound is one of the names in `Sound list`, notes written as `Play()` takes
+them, or a Psalmody song from the JukeBox folder, which plays for 4 seconds.
+That last one means anything you compose in Psalmody, or any God Song you
+keep with F6's `<Save>`, can become the login sound. The notation is the
+original's: a digit for the octave, `w h q e s` for the duration, the notes
+`A` to `G` with `#` or `b`. `5sCEGe6C` is C, E and G of octave 5 as
+sixteenths and a high C as an eighth, which is the `chime`.
+
+```sh
+Sound                        # each event and what it plays
+Sound login fanfare
+Sound lock 4eGEC             # notes of your own
+Sound unlock OhGreat.HC      # a JukeBox song
+Sound workspace none
+Sound volume 20              # 1 to 50, 12 by default (the JukeBox's)
+Sound off
+Sound --help
+```
+
+In Settings it's the Sounds section: pick the event, then Test, Choose... (the
+named sounds and the songs, with a filter) or Default. It all goes to
+`"sounds"` in `theme.json`, read again at every event, so there's nothing to
+restart. The lock and unlock sounds come from `screensaver.py`, which already
+watched the lock, so they play however the screen got locked. The logout
+waits for its sound before closing the session (3 seconds at most), because
+ending the session takes the sound server's client with it.
+
 A map of the code in `session/`: `background.py` is the wallpaper and the
 status line, `shortcuts.py` the shortcuts and menu, `god.py` the oracle and
 the hymn, `music.py` the `Play()` engine, `jukebox.py` and `psalmody.py` the
 JukeBox and its song files, `doc.py` the DolDoc-style windows, `text.py` draws
-text straight from the glyphs, `notifications.py` is notifications,
+text straight from the glyphs, `notifications.py` is notifications, `sounds.py` the session sounds,
 `doldoc.py`, `reader.py` and `manual.py` the help reader, `scale.py` the
 scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
 `wallpaper.py` the wallpaper picture, `autocomplete.py` and

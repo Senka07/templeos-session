@@ -3,8 +3,8 @@
 
 The original has no such thing: there you edit the .HC files and recompile.
 Here the choices live in ~/.config/templeos/theme.json (palette.py,
-wallpaper.py, fonts.py), and this window is one more way of writing them,
-next to the zsh commands (Palette, Wallpaper, Font) and to editing the file
+wallpaper.py, fonts.py, sounds.py), and this window is one more way of writing
+them, next to the zsh commands (Palette, Wallpaper, Font, Sound) and to editing the file
 by hand. Every choice applies right away, through those same programs, so
 there is only one code path that writes and applies theme.json.
 
@@ -21,7 +21,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, Gio
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import palette, fonts, wallpaper, scale, emacs
+import palette, fonts, wallpaper, scale, emacs, sounds
 from doc import Doc, span, link
 from text import C, BLUE, RED, WHITE, PURPLE, LTBLUE, to_glyphs
 
@@ -88,6 +88,7 @@ class Settings(Doc):
         # choosing a picture adds Filter/Fit/Position/Area in the middle, and
         # an index would then point at another line
         self.focus, self.focused, self.cursor = focus, None, {}
+        self.event = sounds.NAMES[0]   # the event whose sound the Sound line shows
         self.message, self.message_color = '', LTBLUE
         self.run = Runner(self.applied)
         self.picker = None
@@ -174,6 +175,27 @@ class Settings(Doc):
                 ('Smaller', lambda t=target, px=px: self.font_size(t, px - 1), False),
                 ('Bigger', lambda t=target, px=px: self.font_size(t, px + 1), False),
                 ('Font...', lambda t=target: self.choose_font(t), False)]))
+
+        try:
+            o = sounds.options(theme)
+        except ValueError as e:
+            f.append(('Sounds', 'Sounds', cut(str(e), self.width - LABEL - 1), []))
+            return f
+        f.append(('Sounds', 'Sounds', None,
+                  [(v, lambda v=v: self.run(['sounds.py', v]), (v == 'on') == o['on'])
+                   for v in ('on', 'off')]))
+        vol = o['volume']
+        f.append((None, 'Volume', '%2d' % vol, [
+            ('Softer', lambda: self.sound_volume(vol - 2), False),
+            ('Louder', lambda: self.sound_volume(vol + 2), False)]))
+        f.append((None, 'Event', None,
+                  [(e, lambda e=e: self.choose_event(e, o), e == self.event) for e in sounds.NAMES]))
+        e = self.event
+        f.append((None, 'Sound', sounds.describe(o[e]), [
+            ('Test', lambda: self.test_sound(o[e], o), False),
+            ('Choose...', lambda: self.choose_sound(e, o), False),
+            ('Default', lambda: self.run(['sounds.py', e, 'default']), False),
+            ('None', lambda: self.run(['sounds.py', e, 'none']), False)]))
         return f
 
     def build(self):
@@ -305,6 +327,37 @@ class Settings(Doc):
         self.open_picker(Picker('Font', [(n, n, BLUE) for n in names],
                                 lambda n: self.run(['fonts.py', target, n, str(now['size'])]),
                                 start=now['font']))
+
+    def sound_volume(self, v):
+        if not 1 <= v <= sounds.VOLUME_MAX:
+            self.say('The volume goes from 1 to %d.' % sounds.VOLUME_MAX, RED)
+            return
+        self.run(['sounds.py', 'volume', str(v)])
+
+    def test_sound(self, value, o):
+        if not value:
+            self.say('This event is silent.')
+        elif not o['on']:
+            self.say('Sounds are off: turn them on above to hear it.')
+        else:
+            sounds.play_value(value, o)
+            self.say('Playing %s' % sounds.describe(value))
+
+    def choose_event(self, e, o):
+        """Only picks which event the Sound line shows, and lets it be heard."""
+        self.event = e
+        self.cursor.pop('Sound', None)
+        self.test_sound(o[e], o)
+
+    def choose_sound(self, e, o):
+        items = [('(silence)', 'none', LTBLUE)]
+        items += [('%-9s %s' % (n, st), n, BLUE) for n, st in sounds.LIBRARY.items()]
+        items += [(n, n, PURPLE) for n in sounds.songs()]
+        now = o[e] or 'none'
+        if now not in [it[1] for it in items]:      # notes of your own
+            items.insert(1, (now, now, BLUE))
+        self.open_picker(Picker('Sound: ' + e, items,
+                                lambda v: self.run(['sounds.py', e, v]), start=now))
 
     def choose_picture(self):
         theme = palette.read_theme()

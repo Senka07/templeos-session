@@ -25,6 +25,9 @@ This process exists for two reasons from outside TempleOS:
 The locked screen is the _TEMPLEOS_LOCK selection (see lock/lock.c). XFixes
 tells when it changes owner, and that becomes the ActiveChanged signal.
 
+The lock and unlock sounds (sounds.py) are played here too, for the same
+reason: this process sees every lock, whoever asked for it.
+
 Inhibit requests die with the process that asked: a browser that crashed in
 the middle of a video doesn't leave the screen on forever.
 """
@@ -39,7 +42,7 @@ except (ImportError, ValueError):
     GLibUnix = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, god, screenlock
+import x11, god, screenlock, sounds
 from x11 import DPY, ROOT
 from text import ROOT as REPO_ROOT
 
@@ -194,6 +197,9 @@ class Screensaver:
             return
         self.locked = now
         self.since = time.monotonic() if now else 0
+        # here, and not in screenlock.lock(): it sees every lock (Ctrl+Alt+L,
+        # Lock() over D-Bus, idle time) and the unlock, whoever locked
+        sounds.play('lock' if now else 'unlock')
         for path in PATHS:
             self.connection.emit_signal(None, path, NAME, 'ActiveChanged',
                                         GLib.Variant('(b)', (now,)))

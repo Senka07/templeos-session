@@ -41,7 +41,7 @@ gi.require_version('GdkX11', '3.0')
 from gi.repository import Gtk, Gdk, GdkX11, GLib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, god, screenlock, psalmody, media, scale, palette, fonts
+import x11, god, screenlock, psalmody, media, scale, palette, fonts, sounds
 from doc import Doc, span, link, button, sprite
 from text import C, ROOT, BLUE, GREEN, RED, WHITE, LTBLUE
 
@@ -399,9 +399,19 @@ def lock():
     screenlock.lock(oracle, environment())
 
 def log_out():
-    def confirm():
+    def end():
         # Not getppid(): restarted with the session running, this process has another parent
         os.kill(int(os.environ.get('TEMPLEOS_WM_PID') or os.getppid()), signal.SIGTERM)
+
+    def confirm():
+        # the "logout" sound first; ending the session takes PipeWire's
+        # client with it, so it waits for the sound (3 s at most)
+        d.destroy()
+        seconds = min(sounds.play('logout'), 3.0)
+        if seconds:
+            GLib.timeout_add(int(seconds * 1000) + 150, lambda: end() and False)
+        else:
+            end()
     d = Doc('Log Out', 24, 7, [
         [], [span('  Log out of TempleOS?')], [], [],
         [span('   '), button('YES', confirm), span('  '), button('NO', lambda: d.destroy())],

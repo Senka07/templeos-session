@@ -37,6 +37,16 @@ mkdir -p "$T/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/wpctl.log"\n[ "$1" = get-volume ] && echo "Volume: 0.50"\nexit 0\n' \
   "$T" > "$T/bin/wpctl"
 chmod +x "$T/bin/wpctl"
+# Fake paplay and pacat too, so the test's sounds (sounds.py) stay quiet;
+# $T/sounds.log says which event played what. TEMPLEOS_SOUND_TEST=1 lets them be heard.
+if [ "$TEMPLEOS_SOUND_TEST" != 1 ]; then
+  for p in paplay pacat; do
+    printf '#!/bin/sh
+cat > /dev/null
+' > "$T/bin/$p"
+    chmod +x "$T/bin/$p"
+  done
+fi
 
 # TEMPLEOS_SCREEN changes the test's resolution (default: 1280x1024)
 Xephyr :9 -screen "${TEMPLEOS_SCREEN:-1280x1024}" -resizeable -no-host-grab >/dev/null 2>&1 &
@@ -46,6 +56,6 @@ sleep 1.5
 env -u XDG_CONFIG_HOME -u XDG_STATE_HOME -u XDG_DATA_HOME -u SESSION_MANAGER \
     -u DBUS_SESSION_BUS_ADDRESS -u TEMPLEOS_SESSION -u XDG_SEAT_PATH -u XDG_SESSION_PATH \
     TEMPLEOS_FALLBACK_LOCK="touch '$T/fallback-ran'" \
-    TEMPLEOS_USER_BUS=0 \
+    TEMPLEOS_USER_BUS=0 TEMPLEOS_SOUND_LOG="$T/sounds.log" \
     PATH="$T/bin:$PATH" HOME="$F" DISPLAY=:9 sh "$D/session.sh" >"$T/session.log" 2>&1 &
 echo "test on :9, fake home in $F"

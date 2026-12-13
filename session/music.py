@@ -98,14 +98,14 @@ def wave(st, volume=0.12):
         r += w.samples(freq if tie else 0, off)
     return bytes(r)
 
-def play(st):
-    """Plays in the background and forgets about it (God Song, beeps)."""
+def play(st, volume=0.12):
+    """Plays in the background and forgets about it (God Song, sounds.py)."""
     def task():
         try:
             p = subprocess.Popen(['paplay', '--raw', '--format=s16le', '--rate=%d' % RATE,
                                   '--channels=1'], stdin=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL)
-            p.communicate(wave(st))
+            p.communicate(wave(st, volume))
         except OSError:
             pass
     threading.Thread(target=task, daemon=True).start()

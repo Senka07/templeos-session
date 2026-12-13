@@ -47,3 +47,7 @@ Wallpaper() { python3 '@ROOT@/session/wallpaper.py' "$@" }
 # Font: what is applied; Font terminal [NAME] 16, Font thunar 8,
 # Font scale auto|1..4, Font list [text], Font default (session/fonts.py)
 Font() { python3 '@ROOT@/session/fonts.py' "$@" }
+
+# Sound: each event's sound; Sound login fanfare, Sound lock 4eGEC (Play()
+# notes), Sound unlock OhGreat.HC, Sound off, Sound list (session/sounds.py)
+Sound() { python3 '@ROOT@/session/sounds.py' "$@" }
