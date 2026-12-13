@@ -117,6 +117,28 @@ and previous go over MPRIS to whichever player is playing, on the session bus
 or the user bus. That's `session/media.py`; TempleOS itself has no volume, only
 Ctrl+Alt+M, which now shows the same notification.
 
+The volume can be changed without the keys, too. After the workspaces, the
+status line has two more fields, written like the rest of it. `♪45%` is the
+volume of the default output (`♪MUTE` in red when it's muted): the wheel over
+it changes it 5% at a time, a right click mutes, and a left click opens a
+small Volume window under it, with a bar of blocks for the output and the
+input (click a block to jump there), mute, and the list of devices. Clicking a
+device makes it the default, and PipeWire moves what's playing to it. `NET`
+is white with internet, yellow when you're connected but the internet isn't
+there (only the local network, or a hotel's login page), and `NET:--` in red
+with no connection at all. A click opens a Network window with each device,
+the connection, the address and, on Wi-Fi, the network and signal, plus links
+to NetworkManager's connection editor and nmtui. A second click on a field
+closes its window.
+
+Neither field polls while the status line draws its 30 frames a second. The
+volume listens to `pactl subscribe`, which the pulse server of PipeWire uses
+to announce every change, wherever it came from, and NetworkManager announces
+its state on the system bus. The `♪` isn't in the TempleOS font, so it went
+into the extra glyphs with the accented letters (`font/make-font.py`). Without
+`wpctl` or NetworkManager, the field just isn't there. That's
+`session/indicators.py`, `volume.py` and `network.py`.
+
 AutoComplete works in the session terminal. As you type, a window in the
 corner (column 51, line 13 of the original screen, like `ACDocRst(51,13)`)
 shows the word, up to ten known words that start with it (F01 to F10, the most
@@ -296,7 +318,8 @@ Required (Arch names): `xfwm4`, `dbus`, `python`, `python-gobject`,
 `xorg-xrdb`, `xorg-xcursorgen`.
 
 Optional: `fastfetch`, `xsettingsd` (keeps the cursor the same in GTK apps),
-`xorg-setxkbmap`, `libpulse` (for the God Song and JukeBox audio), `wireplumber` (mute),
+`xorg-setxkbmap`, `libpulse` (the God Song, the JukeBox, the sounds and the Volume window),
+`wireplumber` (the volume keys and the volume on the status line), `networkmanager` (`NET`),
 `polkit-gnome`, `libxss` (the screen saver service and the idle lock), `thunar`, `gcc` (builds the screen locker and the module that
 themes Thunar), and `qemu-desktop` if you want the TempleOS logo in the menu to boot the real
 thing.
@@ -643,7 +666,7 @@ scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
 `wallpaper.py` the wallpaper picture, `autocomplete.py` and
 `autocomplete.zsh` the AutoComplete, `media.py` the volume and media keys,
 `tray.py` the system tray, `zoom.py` the zoom, `grid.py` the mouse grid,
-`screensaver.py` the screen saver service, `greeter_share.py` what the login screen borrows, `systemd-bridge.py` the systemd
+`indicators.py`, `volume.py` and `network.py` the volume and network on the status line, `screensaver.py` the screen saver service, `greeter_share.py` what the login screen borrows, `systemd-bridge.py` the systemd
 bridge described below, and `screenlock.py` plus `lock/` the screen locker.
 
 Older installs had the code, the config files and their keys in Portuguese.

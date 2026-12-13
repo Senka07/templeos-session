@@ -136,6 +136,9 @@ extras['•'] = drawing('........', '........', '...##...', '..####..', '..####.
 extras['€'] = drawing('...####.', '..##....', '######..', '..##....', '######..', '..##....',
                            '...####.')
 extras['×'] = drawing('........', '.##..##.', '..####..', '...##...', '..####..', '.##..##.')
+# the eighth note: the volume on the status line (background.py)
+extras[chr(0x266A)] = drawing('....#...', '....##..', '....#.#.', '....#...', '..###...',
+                              '.####...', '..##....')
 # Curly quotes, the typographic apostrophe and the smaller dashes become the
 # straight ones the font already has: at 8x8 there's no pixel for the curve.
 for ch, same in (("‘’‚‛′", "'"), ('“”„‟″', '"'), ('‐‑‒–−', '-')):

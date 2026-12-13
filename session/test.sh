@@ -37,6 +37,21 @@ mkdir -p "$T/bin"
 printf '#!/bin/sh\necho "$*" >> "%s/wpctl.log"\n[ "$1" = get-volume ] && echo "Volume: 0.50"\nexit 0\n' \
   "$T" > "$T/bin/wpctl"
 chmod +x "$T/bin/wpctl"
+# A fake pactl as well, with two outputs and a microphone, for the Volume
+# window (session/volume.py); what it was asked goes to $T/pactl.log.
+cat > "$T/bin/pactl" <<PACTL
+#!/bin/sh
+echo "\$*" >> "$T/pactl.log"
+case "\$*" in
+  subscribe) exec sleep 100000 ;;
+  "-f json list sinks") echo '[{"name":"test.speakers","description":"Test Speakers","mute":false,"volume":{"front-left":{"value_percent":"50%"}}},{"name":"test.hdmi","description":"Test HDMI","mute":false,"volume":{"front-left":{"value_percent":"30%"}}}]' ;;
+  "-f json list sources") echo '[{"name":"test.mic","description":"Test Microphone","mute":true,"volume":{"mono":{"value_percent":"70%"}}}]' ;;
+  get-default-sink) echo test.speakers ;;
+  get-default-source) echo test.mic ;;
+esac
+exit 0
+PACTL
+chmod +x "$T/bin/pactl"
 # Fake paplay and pacat too, so the test's sounds (sounds.py) stay quiet;
 # $T/sounds.log says which event played what. TEMPLEOS_SOUND_TEST=1 lets them be heard.
 if [ "$TEMPLEOS_SOUND_TEST" != 1 ]; then

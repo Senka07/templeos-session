@@ -3,8 +3,8 @@
 
 Two windows:
   status      the status line (DOCK type, reserves the screen's first text
-              line): day, date, time, FPS, free memory, load per CPU and the
-              last key, redrawn at ~30 frames per second like the original's
+              line): day, date, time, FPS, free memory, load per CPU, the
+              workspaces, volume and network (indicators.py) and the last key, redrawn at ~30 frames per second like the original's
               WinMgr.
   background  a blue DESKTOP type window with the per-CPU task monitor at the
               bottom and the "Term" button blinking in the bottom right corner
@@ -35,8 +35,10 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib  # noqa: F401 (GdkX11 gives win
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, tray, scale, palette, wallpaper, sounds, greeter_share, threading
+import x11, tray, scale, palette, wallpaper, sounds, greeter_share, indicators, threading
 from text import C, ROOT, PALETTE, BLUE, BROWN, WHITE, YELLOW, rgb, write, to_glyphs
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
 SHOW_KEY = os.environ.get('TEMPLEOS_LAST_KEY', '1') != '0'
@@ -306,6 +308,9 @@ class StatusLine(Gtk.Window):
         self.hover = None   # item under the pointer: its title takes the key field
         self.fit(width)
         self.desktop = self.workspaces()[1]   # a change plays the "workspace" sound
+        # volume and network after the workspaces (indicators.py)
+        self.volume, self.network = indicators.Volume(), indicators.Network(self.queue_draw)
+        self.fields = []    # (first column, last column + 1, 'volume' or 'network')
         GLib.timeout_add(33, self.frame)
 
     def fit(self, width):
@@ -342,7 +347,23 @@ class StatusLine(Gtk.Window):
     def pointer_moved(self, _w, ev):
         self.hover = self.item_at(ev.x)
 
+    def field_at(self, x):
+        col = int(x // C)
+        return next((kind for c0, c1, kind in self.fields if c0 <= col < c1), None)
+
+    def open_window(self, program, x):
+        """volume.py or network.py, right below the field that was clicked."""
+        subprocess.Popen([sys.executable, os.path.join(HERE, program), '--at', str(int(x))],
+                         start_new_session=True)
+
     def scroll(self, _w, ev):
+        if self.field_at(ev.x) == 'volume':
+            d = {Gdk.ScrollDirection.UP: 1, Gdk.ScrollDirection.DOWN: -1}.get(ev.direction)
+            if d is None and ev.direction == Gdk.ScrollDirection.SMOOTH:
+                d = -1 if ev.delta_y > 0 else 1 if ev.delta_y < 0 else None
+            if d:
+                self.volume.scroll(d)
+            return True
         item = self.item_at(ev.x)
         if isinstance(item, tray.Item):
             d = {Gdk.ScrollDirection.UP: (-1, 'vertical'), Gdk.ScrollDirection.DOWN: (1, 'vertical'),
@@ -353,6 +374,16 @@ class StatusLine(Gtk.Window):
         return True
 
     def click(self, _w, ev):
+        kind = self.field_at(ev.x)
+        if kind == 'volume':
+            if ev.button == 3:
+                self.volume.mute()
+            elif ev.button == 1:
+                self.open_window('volume.py', ev.x_root - ev.x + (ev.x // C) * C)
+            return True
+        if kind == 'network' and ev.button == 1:
+            self.open_window('network.py', ev.x_root - ev.x + (ev.x // C) * C)
+            return True
         item = self.item_at(ev.x)
         if isinstance(item, tray.Item):
             # the menu opens right below the icon
@@ -398,6 +429,13 @@ class StatusLine(Gtk.Window):
                 write(cr, self.workspace_col() + 2 * i, 0, chr(ord('C') + i),
                       *((BLUE, WHITE) if i == current else (WHITE, BLUE)))
             free += 2 * n
+        self.fields = []
+        for kind, f in (('volume', self.volume.field()), ('network', self.network.field())):
+            if f and free + 1 + len(f[0]) < self.cols:
+                text_, color = f
+                write(cr, free + 1, 0, to_glyphs(text_), color, BLUE)
+                self.fields.append((free + 1, free + 1 + len(text_), kind))
+                free += 1 + len(text_)
         # Tray against the key field. It has priority: on a narrow screen the
         # key field is what shrinks.
         items = self.tray.visible()
