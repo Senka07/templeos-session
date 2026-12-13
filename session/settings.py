@@ -84,7 +84,10 @@ class Settings(Doc):
         self.width = max(30, min(62, cols - 4))
         self.short = rows < 36     # 4x on a small screen: no palette description
         super().__init__('Settings', self.width, min(30, rows - 4))
-        self.focus, self.cursor = focus, {}
+        # the cursor in each line, and the focused line, go by the line's label:
+        # choosing a picture adds Filter/Fit/Position/Area in the middle, and
+        # an index would then point at another line
+        self.focus, self.focused, self.cursor = focus, None, {}
         self.message, self.message_color = '', LTBLUE
         self.run = Runner(self.applied)
         self.picker = None
@@ -183,7 +186,11 @@ class Settings(Doc):
             self.queue_draw()
             return
         self.items = self.fields(theme)
+        labels = [item[1] for item in self.items]
+        if self.focused in labels:
+            self.focus = labels.index(self.focused)
         self.focus = min(self.focus, len(self.items) - 1)
+        self.focused = labels[self.focus]
         lines, self.swatches, self.where = [[]], [], []
         for i, (section, label, value, options) in enumerate(self.items):
             if section:
@@ -191,8 +198,8 @@ class Settings(Doc):
                     lines.append([])
                 lines.append([span(' ' + section, PURPLE)])
             focused = i == self.focus
-            cur = self.cursor.setdefault(i, next((k for k, o in enumerate(options) if o[2]), 0))
-            cur = self.cursor[i] = min(cur, len(options) - 1)
+            cur = self.cursor.setdefault(label, next((k for k, o in enumerate(options) if o[2]), 0))
+            cur = self.cursor[label] = min(cur, len(options) - 1)
             head = [span('  '), span(label + ':', WHITE if focused else BLUE,
                                      lambda i=i: self.go(i), BLUE if focused else WHITE)]
             head.append(span(' ' * (LABEL - 3 - len(label))))
@@ -276,10 +283,12 @@ class Settings(Doc):
 
     def go(self, i):
         self.focus = i % len(self.items)
+        self.focused = self.items[self.focus][1]
         self.build()
 
     def pick(self, i, k):
-        self.focus, self.cursor[i] = i, k
+        self.focus, self.focused = i, self.items[i][1]
+        self.cursor[self.focused] = k
         self.say('Applying...')
         self.items[i][3][k][1]()
 
@@ -338,11 +347,11 @@ class Settings(Doc):
         elif k in (Gdk.KEY_Down, Gdk.KEY_Tab):
             self.go(self.focus + 1)
         elif k in (Gdk.KEY_Left, Gdk.KEY_Right):
-            self.cursor[self.focus] = (self.cursor[self.focus] + (1 if k == Gdk.KEY_Right else -1)) \
+            self.cursor[self.focused] = (self.cursor[self.focused] + (1 if k == Gdk.KEY_Right else -1)) \
                 % len(options)
             self.build()
         elif k in (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_space):
-            self.pick(self.focus, self.cursor[self.focus])
+            self.pick(self.focus, self.cursor[self.focused])
         return True
 
 class Picker(Doc):
