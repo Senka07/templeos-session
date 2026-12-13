@@ -35,7 +35,7 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib  # noqa: F401 (GdkX11 gives win
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, tray, scale, palette, wallpaper, sounds, threading
+import x11, tray, scale, palette, wallpaper, sounds, greeter_share, threading
 from text import C, ROOT, PALETTE, BLUE, BROWN, WHITE, YELLOW, rgb, write, to_glyphs
 
 TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
@@ -569,6 +569,8 @@ class Background(Gtk.Window):
         if m == self.theme_seen and not force:
             return
         self.theme_seen = m
+        # the login screen's copy of the wallpaper and scale (greeter_share.py)
+        threading.Thread(target=greeter_share.share, daemon=True).start()
         try:
             theme = palette.read_theme()
         except (ValueError, OSError) as e:   # JSON broken halfway through an edit

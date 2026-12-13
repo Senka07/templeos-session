@@ -329,6 +329,43 @@ many seconds, so a problem with your password setup can't lock you out:
 other desktops don't list it). The session also runs its own D-Bus with its own xfconf, so the xfwm4 settings
 of a normal XFCE session stay as they were.
 
+### The login screen (optional, LightDM only)
+
+`greeter/` has a LightDM login screen in the session's style: the blue
+background, the status line, a window with the double frame and a Bible
+passage, like the lock screen, so locking and logging in look the same. It
+shows your wallpaper and palette, and starts in your keyboard layout, so
+Alt+Shift works there too. Tab or the arrows move between user, password,
+session and the power links, Left and Right change the user or the session,
+Enter logs in. Shut Down and Restart want a second Enter.
+
+There's only one login screen for every session, and I didn't want TempleOS
+taking over the login of my other desktops. So it follows the last session:
+if the user it would show last logged in to TempleOS, this screen;
+otherwise the greeter that was there before. `greeter/start.py` decides,
+before connecting to LightDM, by asking AccountsService, and then replaces
+itself with the right one.
+
+```sh
+sudo sh greeter/install.sh       # again after updating the repository
+sudo sh greeter/uninstall.sh     # back to the previous greeter
+python3 greeter/greeter.py --preview   # in any X, Xephyr too: password "temple"
+```
+
+The greeter runs as the `lightdm` user, which can't read your home folder.
+So `install.sh` copies the code to `/usr/share/templeos-greeter` and creates
+`/var/lib/templeos-greeter` owned by you, where the session keeps a copy of
+the palette, the wallpaper picture, the scale and the keyboard lines of
+`session.conf` (`session/greeter_share.py`, run by the wallpaper whenever
+`theme.json` changes). The picture is converted on the greeter's side, since
+X there is usually at the monitor's native resolution and not the one the
+session switches to.
+
+A greeter that crashes leaves the machine without a way to log in, so
+`start.py` counts the starts that never got the screen up for 3 seconds. After
+two in a row it steps aside for the previous greeter until `install.sh` runs
+again.
+
 ### Trying it without logging out
 
 If you have Xephyr (`xorg-server-xephyr`), this opens the whole session in a
@@ -606,7 +643,7 @@ scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
 `wallpaper.py` the wallpaper picture, `autocomplete.py` and
 `autocomplete.zsh` the AutoComplete, `media.py` the volume and media keys,
 `tray.py` the system tray, `zoom.py` the zoom, `grid.py` the mouse grid,
-`screensaver.py` the screen saver service, `systemd-bridge.py` the systemd
+`screensaver.py` the screen saver service, `greeter_share.py` what the login screen borrows, `systemd-bridge.py` the systemd
 bridge described below, and `screenlock.py` plus `lock/` the screen locker.
 
 Older installs had the code, the config files and their keys in Portuguese.
