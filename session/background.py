@@ -35,8 +35,8 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib  # noqa: F401 (GdkX11 gives win
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, tray, scale, palette, wallpaper, sounds, greeter_share, indicators, threading
-from text import C, ROOT, PALETTE, BLUE, BROWN, WHITE, YELLOW, rgb, write, to_glyphs
+import x11, tray, scale, palette, wallpaper, sounds, greeter_share, indicators, snow, threading
+from text import C, ROOT, PALETTE, BLUE, BROWN, LTGRAY, WHITE, YELLOW, rgb, write, to_glyphs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -572,8 +572,10 @@ class Background(Gtk.Window):
         self.term = term_button()
         self.blinking = False
         self.painted = False
-        self.picture = Picture(self.queue_draw)
+        self.picture = Picture(self.dirty)
         self.theme_seen = None
+        self.snow, self.snow_o, self.snow_timer = None, None, None
+        self.base = None   # with snow: blue + picture + monitor, drawn once, flakes on top
         self.band = wallpaper.monitor_lines('compact', NCPU)
         self.fit(width, height, first=True)
         GLib.timeout_add_seconds(2, lambda: (self.follow_theme(), True)[1])
@@ -581,7 +583,7 @@ class Background(Gtk.Window):
         self.connect('button-press-event', self.click)
         self.connect('draw', self.draw)
         GLib.timeout_add(50, self.blink)
-        GLib.timeout_add(1000, lambda: (self.state.sample_tasks(), self.queue_draw())[0])
+        GLib.timeout_add(1000, lambda: (self.state.sample_tasks(), self.dirty())[0])
 
     def fit(self, width, height, first=False):
         """Covers the whole screen; called again when the resolution changes."""
@@ -593,7 +595,9 @@ class Background(Gtk.Window):
         self.set_default_size(width, height)
         self.resize(width, height)
         self.move(0, 0)
-        self.queue_draw()
+        self.snow = None   # the sky changed size: new flakes
+        self.follow_snow()
+        self.dirty()
 
     def follow_theme(self, force=False, now=False):
         """Monitor size and wallpaper from theme.json, for this screen.
@@ -630,7 +634,50 @@ class Background(Gtk.Window):
             return
         reg = wallpaper.region(o, self.width, self.height, scale.E, self.band) if o else None
         self.picture.request(o, (self.width, self.height), reg, now=now)
+        try:
+            self.snow_o = snow.options(theme)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            self.snow_o = None
+        self.follow_snow()
+        self.dirty()
+
+    def dirty(self):
+        """Something under the snow changed (picture, monitor, size)."""
+        self.base = None
         self.queue_draw()
+
+    def sky(self):
+        """Where the flakes fall, in TempleOS pixels: from below the status line
+        to the top of the task monitor's band."""
+        e = scale.E
+        top = max(1, self.height // C - self.band)
+        return self.width // e, C // e, top * C // e
+
+    def follow_snow(self):
+        o = self.snow_o
+        if o is None:
+            self.snow = None
+            if self.snow_timer:
+                GLib.source_remove(self.snow_timer)
+                self.snow_timer = None
+            return
+        w, top, bottom = self.sky()
+        if self.snow is None or self.snow.o != o or (self.snow.width, self.snow.top, self.snow.bottom) != (w, top, bottom):
+            self.snow = snow.Snow(o, w, top, bottom)
+            self.snow_t = time.monotonic()
+        if not self.snow_timer:
+            self.snow_timer = GLib.timeout_add(1000 // snow.FPS, self.snow_frame)
+
+    def snow_frame(self):
+        if self.snow is None:
+            self.snow_timer = None
+            return False
+        now = time.monotonic()
+        self.snow.step(min(0.2, now - self.snow_t), now)
+        self.snow_t = now
+        self.queue_draw()
+        return True
 
     def blink(self):
         # Blink() from Kernel/KMisc.HC: toggles at 2.5 Hz
@@ -649,6 +696,34 @@ class Background(Gtk.Window):
         return True
 
     def draw(self, _w, cr):
+        if self.snow is None:
+            self.draw_base(cr)
+        else:
+            if self.base is None or (self.base.get_width(), self.base.get_height()) != (self.width, self.height):
+                self.base = cairo.ImageSurface(cairo.FORMAT_RGB24, self.width, self.height)
+                self.draw_base(cairo.Context(self.base))
+            cr.set_source_surface(self.base, 0, 0)
+            cr.paint()
+            e = scale.E
+            near, far = self.snow.points(time.monotonic())
+            for color, points in ((LTGRAY, far), (WHITE, near)):
+                cr.set_source_rgb(*rgb(color))
+                for x, y, size in points:
+                    cr.rectangle(x * e, y * e, size * e, size * e)
+                cr.fill()
+        if self.blinking:
+            cr.set_source_surface(self.term, self.button[0], self.button[1])
+            cr.paint()
+        if not self.painted:
+            self.painted = True
+            # the boot screen (boot.py) waits for this to leave; the PID, so it
+            # doesn't trust the notice of an earlier session on the same X
+            GLib.idle_add(lambda: x11.set_cardinals(x11.ROOT, PAINTED, [os.getpid()]) and False)
+            login_sound()
+        return True
+
+    def draw_base(self, cr):
+        """The blue, the wallpaper picture and the task monitor."""
         cr.set_source_rgb(*rgb(BLUE)); cr.paint()
         if self.picture.surface:
             cr.set_source_surface(self.picture.surface, 0, 0)
@@ -660,16 +735,6 @@ class Background(Gtk.Window):
                 break
             write(cr, 0, row, s, color, BLUE)
             row -= 1
-        if self.blinking:
-            cr.set_source_surface(self.term, self.button[0], self.button[1])
-            cr.paint()
-        if not self.painted:
-            self.painted = True
-            # the boot screen (boot.py) waits for this to leave; the PID, so it
-            # doesn't trust the notice of an earlier session on the same X
-            GLib.idle_add(lambda: x11.set_cardinals(x11.ROOT, PAINTED, [os.getpid()]) and False)
-            login_sound()
-        return True
 
 def main():
     root = Gdk.get_default_root_window()

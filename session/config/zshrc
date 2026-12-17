@@ -29,6 +29,18 @@ Man() {
   python3 '@ROOT@/session/reader.py' "MP:$1${2:+($2)}" >/dev/null 2>&1 &!
 }
 
+# Bible Luke 2:8, Bible John 3, Bible 1 John: the passage in the DolDoc reader,
+# the same BF: link the original's documents use. A chapter alone starts at its verse 1.
+Bible() {
+  (( $# )) || { print -u2 'usage: Bible Book [chapter[:verse]]   (Bible Luke 2:8)'; return 1 }
+  local book="$*" ref=
+  if (( $# > 1 )) && [[ ${@[-1]} == <->(|:<->) ]]; then
+    ref=${@[-1]} book="${(j: :)@[1,-2]}"
+  fi
+  [[ $ref == <-> ]] && ref+=':1'
+  python3 '@ROOT@/session/reader.py' "BF:$book,$ref" >/dev/null 2>&1 &!
+}
+
 # Palette, Palette amber: lists the palettes or switches the session's (session/palette.py)
 Palette() {
   case $1 in
@@ -39,10 +51,13 @@ Palette() {
   esac
 }
 
-# Wallpaper ~/img.png [lineart|colors|original]: the wallpaper (session/wallpaper.py);
+# Wallpaper ~/img.png [lineart|colors|sprite|original]: the wallpaper (session/wallpaper.py);
 # Wallpaper none goes back to the blue, Wallpaper alone shows the current one.
-# Wallpaper, Palette and Font take --help.
+# Wallpaper, Palette, Snow and Font take --help.
 Wallpaper() { python3 '@ROOT@/session/wallpaper.py' "$@" }
+
+# Snow on|light|heavy|off: flakes falling on the background (session/snow.py)
+Snow() { python3 '@ROOT@/session/snow.py' "$@" }
 
 # Font: what is applied; Font terminal [NAME] 16, Font thunar 8,
 # Font scale auto|1..4, Font list [text], Font default (session/fonts.py)

@@ -92,7 +92,9 @@ reader that shows the documents and source code from the ISO the way the
 original editor does: colors, links, trees that open and close, sprites sitting
 in the middle of the code, and HolyC highlighted by the same state machine as
 `Adam/DolDoc/DocHighlight.HC`. Clicking a function name takes you to where it's
-defined. Esc goes back one document, also like the original.
+defined. Esc goes back one document, also like the original. In the session
+terminal, `Bible Luke 2:8` opens it at that passage (`Bible John 3`,
+`Bible 1 John`), through the same `BF:` link the original's documents use.
 
 Notifications are DolDoc documents in the top right corner, from a small
 `org.freedesktop.Notifications` service in `session/notifications.py`: the app name as
@@ -422,13 +424,13 @@ covered.
 Everything you'd want to change is in `~/.config/templeos/`. These files are
 copied there the first time and never overwritten after that.
 
-The colors, the wallpaper, the fonts and the sounds also have a window. Super+C opens
+The colors, the wallpaper, the snow, the fonts and the sounds also have a window. Super+C opens
 Settings, and it's in the app finder too as "TempleOS Settings" (only inside
 this session). It's a DolDoc page: arrows or Tab pick the line, left and right
 pick the option, Enter or a click applies it right away, Esc closes. Choosing
 a picture or a font opens a list where typing filters it, and Backspace on an
 empty filter goes up a folder. The window doesn't keep anything of its own: it
-runs the same `Palette`, `Wallpaper`, `Font` and `Sound` commands described below, so
+runs the same `Palette`, `Wallpaper`, `Snow`, `Font` and `Sound` commands described below, so
 `theme.json` stays the one place where the choices live, and if you edit it
 by hand the window catches up in a couple of seconds.
 
@@ -467,10 +469,11 @@ palettes in `data/palettes.json`:
 | `amber`, `green` | amber and green monochrome monitors |
 | `night` | dark windows with light text, blue wallpaper |
 | `lain` | dark, in purple and cyan |
+| `christmas` | pine green wallpaper, red frames, gold text |
 
 ![The same screen in the six palettes](docs/palettes.png)
 
-The same screen in each of them, in the order of the table (shrunk to half,
+The same screen in the first six, in the order of the table (shrunk to half,
 which is scale 1). Everything follows the palette, the sprites in the menu and
 the wallpaper picture included.
 
@@ -527,6 +530,7 @@ filter:
 |---|---|
 | `lineart` | line drawing: lines in BLUE, dark areas in LTBLUE, the rest WHITE. On a drawing those are its own lines; on a photo the edges become lines (XDoG). |
 | `colors` | the 16 palette colors with Floyd-Steinberg dithering, the way a VGA card would show a photo |
+| `sprite` | for pixel art already in the 16 VGA colors, like the original's sprites: enlarged without smoothing, each color turned into the palette's color of the same name, the way the menu sprites follow the palette |
 | `original` | the picture as it is, at screen size |
 
 ![Durer's rhinoceros with lineart](docs/wallpaper-lineart.png)
@@ -558,6 +562,23 @@ null` leaves it out). Transparent parts of a PNG show the blue. The wallpaper
 picks up changes to `theme.json` within two seconds, and the converted picture
 is cached in `~/.cache/templeos/` until the picture, the options, the palette
 or the screen size change.
+
+Snow can fall on the wallpaper. The flakes are TempleOS pixels (2x2 when
+they're close), in the palette's WHITE near and LTGRAY far, falling between
+the status line and the task monitor, behind every window and in front of the
+picture. The original has no weather; this is for December.
+
+```sh
+Snow on          # or light, heavy
+Snow off
+Snow --help
+```
+
+In `theme.json` it's `"snow": "normal"` (`light`, `normal`, `heavy`, or
+`false`), or `"snow": {"amount": "heavy", "wind": 4}` for wind, in TempleOS
+pixels per second (negative blows to the left). The wallpaper draws the blue,
+the picture and the monitor once and only redraws the flakes over them, so it
+costs little.
 
 The task monitor has three sizes, set with `"monitor"` in `theme.json` or
 `python3 session/wallpaper.py monitor compact`:
@@ -663,7 +684,7 @@ JukeBox and its song files, `doc.py` the DolDoc-style windows, `text.py` draws
 text straight from the glyphs, `notifications.py` is notifications, `sounds.py` the session sounds,
 `doldoc.py`, `reader.py` and `manual.py` the help reader, `scale.py` the
 scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
-`wallpaper.py` the wallpaper picture, `autocomplete.py` and
+`wallpaper.py` the wallpaper picture, `snow.py` the snow, `autocomplete.py` and
 `autocomplete.zsh` the AutoComplete, `media.py` the volume and media keys,
 `tray.py` the system tray, `zoom.py` the zoom, `grid.py` the mouse grid,
 `indicators.py`, `volume.py` and `network.py` the volume and network on the status line, `screensaver.py` the screen saver service, `greeter_share.py` what the login screen borrows, `systemd-bridge.py` the systemd
@@ -673,6 +694,37 @@ Older installs had the code, the config files and their keys in Portuguese.
 `install.sh` converts `~/.config/templeos` once (after a backup to
 `~/.config/templeos.backup-DATE`) and renames an old `iso-extraida/` to
 `iso-extracted/`.
+
+## Christmas
+
+TempleOS has a Christmas game, `Demo/Games/Wenceslas.HC`: Good King Wenceslas
+carrying fire through the snow, with the carol's melody in `Play()` and its
+words in a popup. `data/christmas/` turns the session into that, with pieces
+you switch on one by one:
+
+```sh
+Palette christmas
+Wallpaper ~/templeos-session/data/christmas/wenceslas.png sprite   # where you cloned it
+Snow on
+cp ~/templeos-session/data/christmas/*.HC ~/.local/share/templeos/Psalmody/
+Bible Luke 2:8
+```
+
+`wenceslas.png` is drawn by `data/christmas/scene.py` from the original's
+own sprites: the log cabin, the bare tree, the burning tree and the peasant
+from the game, two pines from `Apps/Titanium` and `Demo/Games/BlackDiamond`,
+plus what the game draws in code (the snow on the ground and the moon) and
+the page's footsteps in the snow. It's in the 16 VGA colors at 640x400, so
+the `sprite` filter keeps it sharp and it follows the palette. `python3 data/christmas/scene.py` draws
+it again from `iso-extracted/`.
+
+The three `.HC` files are songs in the format of the ISO's Psalmody examples,
+so the JukeBox plays them with the words coming up note by note: Silent Night,
+Jingle Bells, and Good King Wenceslas with Terry's notes from the game and the
+words its popup shows. All of them are in the public domain. Luke 2:8 is the
+shepherds keeping watch over their flock by night.
+
+To go back: `Palette vga`, `Wallpaper none`, `Snow off`.
 
 ## Rebuilding from the ISO
 

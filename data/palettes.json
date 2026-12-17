@@ -40,5 +40,12 @@
       "#D8D0E8", "#9A70C8", "#53D013", "#20A0A0", "#E0506A", "#B070D0", "#FFC878", "#2A2438",
       "#8A80A0", "#22D3EE", "#8CF05A", "#B0F8FF", "#FF8AA0", "#C8A0F0", "#FFE890", "#07050D"
     ]
+  },
+  "christmas": {
+    "description": "Pine green background, red frames, gold and copper text: for December.",
+    "colors": [
+      "#000000", "#0B5A2A", "#1E9E4A", "#1F8A70", "#C0151F", "#8E1F45", "#C8843C", "#C8C8C8",
+      "#4A4A4A", "#D42A2A", "#5ED66B", "#8FE3CF", "#FF6B6B", "#F2A0C0", "#FFD54A", "#FFFFFF"
+    ]
   }
 }

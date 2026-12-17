@@ -19,6 +19,10 @@ filter (each picture with its own):
             lines (XDoG).
   colors    the palette's 16 colors, dithered (Floyd-Steinberg), the way VGA
             would show a photo.
+  sprite    pixel art already in the 16 VGA colors (like the original's
+            sprites): magnified without smoothing, each color becoming the
+            palette's color of the same name, the way the menu sprites
+            follow the palette. data/christmas/wenceslas.png is one.
   original  the picture as it is, at screen size, without big pixels.
 area:       free (between the status line and the task monitor, nothing on
             top) or screen (the whole screen, the monitor written on top)
@@ -79,6 +83,8 @@ A FILTER or OPTION left out stays as it was.
 FILTER:
   lineart   only the drawing, in blue and white
   colors    the palette's 16 colors, dithered
+  sprite    pixel art in the VGA colors, kept
+            sharp, following the palette
   original  the picture as it is
 
 OPTIONS:
@@ -108,7 +114,7 @@ def show_help(out=sys.stdout):
     print(HELP % path, file=out)
 
 VERSION = 4   # goes up when the conversion changes, so the old cache doesn't count
-FILTERS = ('lineart', 'colors', 'original')
+FILTERS = ('lineart', 'colors', 'sprite', 'original')
 FITS = ('contain', 'cover')
 POSITIONS = ('center', 'left', 'right')
 AREAS = ('free', 'screen')
@@ -215,6 +221,17 @@ def _colors(img, colors):
     q.putalpha(alpha)
     return q
 
+def _sprite(img, colors):
+    """Each pixel to the nearest VGA color, then to the palette's color of that name."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(img, dtype=np.int32)
+    vga = np.array([palette.rgb255(c) for c in palette.VGA], dtype=np.int32)
+    idx = ((a[..., None, :3] - vga[None, None]) ** 2).sum(-1).argmin(-1)
+    rgb = np.array([palette.rgb255(c) for c in colors], dtype=np.uint8)[idx]
+    alpha = (a[..., 3] >= 128).astype(np.uint8) * 255
+    return Image.fromarray(np.dstack([rgb, alpha]), 'RGBA')
+
 def _place(w0, h0, width, height, o):
     """(width, height, x, y) of the picture in a width x height area."""
     f = (min if o['fit'] == 'contain' else max)(width / w0, height / h0)
@@ -239,11 +256,14 @@ def convert(o, colors, width, height, e, reg=None):
         rx, ry, rw, rh = rx // e, ry // e, (rx + rw) // e - rx // e, (ry + rh) // e - ry // e
     w, h, x, y = _place(img.width, img.height, rw, rh, o)
     x, y = x + rx, y + ry
-    img = img.resize((w, h), Image.Resampling.LANCZOS)
+    sharp = o['filter'] == 'sprite'
+    img = img.resize((w, h), Image.Resampling.NEAREST if sharp else Image.Resampling.LANCZOS)
     if o['filter'] == 'lineart':
         img = _lineart(img, colors, o)
     elif o['filter'] == 'colors':
         img = _colors(img, colors)
+    elif sharp:
+        img = _sprite(img, colors)
     # with "cover" the picture is larger than the region: crop it there, or it
     # spills behind the task monitor and the status line
     box = Image.new('RGBA', (rw, rh), (0, 0, 0, 0))
