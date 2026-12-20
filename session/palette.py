@@ -274,9 +274,11 @@ def reload(session_env, frames=True, kitty=True, thunar=True):
         else:
             env = {k: v for k, v in session_env.items() if k != 'GTK_THEME'}
             subprocess.run(['thunar', '-q'], env=env)
+            # stdin too: kitty only closes a window when nobody holds its terminal,
+            # and the one where Palette was typed would stay open after `exit`
             subprocess.Popen(['sh', os.path.join(HERE, 'thunar.sh'), '--daemon'], env=env,
-                             start_new_session=True, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
+                             start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 def apply(login=False, home=None, force=False):
     """Applies theme.json: palette and fonts (fonts.py). Generates what changed,
