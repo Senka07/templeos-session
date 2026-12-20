@@ -143,6 +143,36 @@ def apply_to_wm(e=E):
                     xsettingsd_conf().encode() in cmd:
                 os.kill(int(p), signal.SIGHUP)
 
+CHILDREN = 'TEMPLEOS_CHILDREN'
+
+def _children():
+    """PIDs of this process's children, the ones that already ended included."""
+    r = []
+    for p in os.listdir('/proc'):
+        if p.isdigit():
+            try:
+                stat = open('/proc/%s/stat' % p).read()
+            except OSError:
+                continue
+            if int(stat.rsplit(')', 1)[1].split()[1]) == os.getpid():
+                r.append(p)
+    return r
+
+def _reap_inherited():
+    """Collects the children from before the exec when they end.
+
+    The exec keeps them, but the Popen objects that would wait for them are
+    gone, and each one would stay as a zombie until the end of the session.
+    Only those PIDs: waiting for any child would take the result from subprocess.
+    """
+    from gi.repository import GLib
+    for pid in os.environ.pop(CHILDREN, '').split():
+        try:
+            if os.waitpid(int(pid), os.WNOHANG)[0] == 0:   # still running
+                GLib.child_watch_add(GLib.PRIORITY_DEFAULT, int(pid), lambda *_: None)
+        except (ChildProcessError, ValueError):
+            pass   # not ours: the variable came from another process
+
 def restart(arguments=None, before=None, e=None):
     """exec into the same program: a new scale (follow()) or a new palette (palette.follow())."""
     if before:
@@ -154,6 +184,7 @@ def restart(arguments=None, before=None, e=None):
         os.environ['GTK_THEME'] = theme_name(e)
         # shortcuts.py moves down the windows the bigger frame put under the status line
         os.environ['TEMPLEOS_PREVIOUS_SCALE'] = str(E)
+    os.environ[CHILDREN] = ' '.join(_children())
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(sys.executable, [sys.executable, os.path.abspath(sys.argv[0])] + args)
@@ -169,6 +200,7 @@ def follow(arguments=None, before=None):
     import gi
     gi.require_version('Gdk', '3.0')
     from gi.repository import Gdk, GLib
+    _reap_inherited()
     screen = Gdk.Screen.get_default()
     pending = []
 

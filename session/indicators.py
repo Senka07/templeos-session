@@ -30,6 +30,8 @@ class Volume:
     def __init__(self):
         self.value = None          # (percent, muted) or None
         self.wake = threading.Event()
+        self.lock = threading.Lock()
+        self.subscription, self.closed = None, False
         if shutil.which('wpctl'):
             threading.Thread(target=self._read_loop, daemon=True).start()
             if shutil.which('pactl'):
@@ -48,8 +50,12 @@ class Volume:
     def _listen(self):
         while True:
             try:
-                p = subprocess.Popen(['pactl', 'subscribe'], stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True)
+                with self.lock:   # close() never misses one that is just starting
+                    if self.closed:
+                        return
+                    p = self.subscription = subprocess.Popen(
+                        ['pactl', 'subscribe'], stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, text=True)
                 for line in p.stdout:
                     if ' sink ' in line or ' server ' in line:   # "Event 'change' on sink #61"
                         self.wake.set()
@@ -58,6 +64,22 @@ class Volume:
                 print('indicators: pactl', e, file=sys.stderr)
             time.sleep(3)      # the sound server restarted: subscribe again
             self.wake.set()
+
+    def close(self):
+        """Ends `pactl subscribe`, before background.py restarts itself (scale.restart).
+
+        The exec keeps the PID and the children, and pactl ignores SIGPIPE:
+        without this, each new palette or scale left one more of it running.
+        """
+        with self.lock:
+            self.closed = True
+            p = self.subscription
+        if p and p.poll() is None:
+            p.terminate()
+            try:
+                p.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                p.kill()
 
     def field(self):
         """(text, color) or None."""

@@ -751,8 +751,8 @@ def main():
     # xfwm4 theme, title font and cursor at this screen's scale; if the
     # resolution changes enough to change the scale, the process starts over in it
     GLib.idle_add(lambda: scale.apply_to_wm() or False)
-    scale.follow()
-    palette.follow()   # new palette (palette.py apply): starts over with it
+    scale.follow(before=status.volume.close)
+    palette.follow(before=status.volume.close)   # new palette (palette.py apply): starts over with it
 
     screen = Gdk.Screen.get_default()
     pending = []
