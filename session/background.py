@@ -4,8 +4,8 @@
 Two windows:
   status      the status line (DOCK type, reserves the screen's first text
               line): day, date, time, FPS, free memory, load per CPU, the
-              workspaces, volume and network (indicators.py) and the last key, redrawn at ~30 frames per second like the original's
-              WinMgr.
+              workspaces, volume and network (indicators.py) and the last key, checked at ~30 frames per second like the original's
+              WinMgr and redrawn when something on it changed.
   background  a blue DESKTOP type window with the per-CPU task monitor at the
               bottom and the "Term" button blinking in the bottom right corner
               (a click opens a terminal). With "wallpaper" in theme.json, a
@@ -47,6 +47,7 @@ TERMINAL = os.environ.get('TEMPLEOS_TERM', 'kitty')
 SHOW_KEY = os.environ.get('TEMPLEOS_LAST_KEY', '1') != '0'
 TASKS_PER_CPU = 2
 NCPU = os.cpu_count() or 1
+SNOW_TILE = 64   # px of the squares the snow redraws (snow_frame)
 DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 # ---------------------------------------------------------------- X11
@@ -310,7 +311,9 @@ class StatusLine(Gtk.Window):
         self.places = []    # (column, item) of the tray in the last drawing
         self.hover = None   # item under the pointer: its title takes the key field
         self.fit(width)
-        self.desktop = self.workspaces()[1]   # a change plays the "workspace" sound
+        self.ws = self.workspaces()   # (count, current), read once per frame
+        self.desktop = self.ws[1]   # a change plays the "workspace" sound
+        self.shown = None   # what the last drawing showed (see frame)
         # volume and network after the workspaces (indicators.py)
         self.volume, self.network = indicators.Volume(), indicators.Network(self.queue_draw)
         self.fields = []    # (first column, last column + 1, 'volume' or 'network')
@@ -399,24 +402,37 @@ class StatusLine(Gtk.Window):
         return True
 
     def frame(self):
-        if SHOW_KEY:
-            self.keyboard.update()
-        self.tray.x_events()
-        # whoever switched (Win+1..4, a click here, xfwm4's keys, a window
-        # asking for focus elsewhere), it shows up here
-        desktop = self.workspaces()[1]
-        if desktop != self.desktop:
-            self.desktop = desktop
-            sounds.play('workspace')
-        self.queue_draw()
-        return True
-
-    def draw(self, _w, cr):
+        # FPS counts these frames, like the original's WinMgr loop, and is
+        # still ~30 even though most of them draw nothing
         s = int(time.monotonic())
         if s != self.sec:  # every second, like the original does every 32 frames
             self.fps, self.frames, self.sec = self.frames, 0, s
             self.free = meminfo().get('MemAvailable', 0)
         self.frames += 1
+        if SHOW_KEY:
+            self.keyboard.update()
+        self.tray.x_events()
+        # whoever switched (Win+1..4, a click here, xfwm4's keys, a window
+        # asking for focus elsewhere), it shows up here
+        self.ws = self.workspaces()
+        if self.ws[1] != self.desktop:
+            self.desktop = self.ws[1]
+            sounds.play('workspace')
+        # Redrawn only when something on it changed: drawing the line glyph by
+        # glyph 30 times a second was most of this process's CPU, and the
+        # compositor's. The tray and the network also ask for a drawing themselves.
+        hover = self.hover.title() if isinstance(self.hover, tray.Item) else None
+        now = (time.localtime()[:6], min(self.fps, 99), self.free, id(self.hover),
+               tuple(self.state.cpu_load.values()), self.ws,
+               self.volume.field(), self.network.field(), hover, self.keyboard.name,
+               tuple(id(i.drawing()) if isinstance(i, tray.Item) else id(i)
+                     for i in self.tray.visible()))
+        if now != self.shown:
+            self.shown = now
+            self.queue_draw()
+        return True
+
+    def draw(self, _w, cr):
         cr.set_source_rgb(*rgb(BLUE)); cr.paint()
         t = time.localtime()
         write(cr, 0, 0, '%s %02d/%02d %02d:%02d:%02d FPS:%2d Mem:%010X CPU' % (
@@ -425,7 +441,7 @@ class StatusLine(Gtk.Window):
         for i in range(NCPU):
             write(cr, 44 + i * 2, 0, '%2d' % self.state.cpu_load.get(i, 0),
                   WHITE if i & 1 else YELLOW, BLUE)
-        n, current = self.workspaces()
+        n, current = self.ws
         free = self.workspace_col()  # first column after the CPU load/workspaces
         if n > 1:
             for i in range(n):
@@ -578,6 +594,7 @@ class Background(Gtk.Window):
         self.picture = Picture(self.dirty)
         self.theme_seen = None
         self.snow, self.snow_o, self.snow_timer = None, None, None
+        self.snow_points = None   # the flakes of the last frame, (near, far)
         self.base = None   # with snow or a dance: blue + picture + monitor, drawn once, the rest on top
         self.mascot, self.mascot_error, self.hush_timer = None, None, None
         self.dance_timer, self.dance_i, self.menu = None, 0, None
@@ -588,7 +605,7 @@ class Background(Gtk.Window):
         self.connect('button-press-event', self.click)
         self.connect('draw', self.draw)
         GLib.timeout_add(50, self.blink)
-        GLib.timeout_add(1000, lambda: (self.state.sample_tasks(), self.dirty())[0])
+        GLib.timeout_add(1000, lambda: (self.state.sample_tasks(), self.monitor_changed())[0])
 
     def fit(self, width, height, first=False):
         """Covers the whole screen; called again when the resolution changes."""
@@ -733,7 +750,7 @@ class Background(Gtk.Window):
             return False
         self.dance_i += 1
         area = m.show(self.dance_i)
-        if area and self.snow is None:      # with snow, the flakes redraw everything anyway
+        if area:
             self.queue_draw_area(*area)
         return True
 
@@ -794,6 +811,17 @@ class Background(Gtk.Window):
         self.base = None
         self.queue_draw()
 
+    def monitor_area(self):
+        """(x, y, w, h) of the task monitor's band, at the bottom."""
+        top = max(1, self.height // C - self.band)
+        return 0, top * C, self.width, self.height - top * C
+
+    def monitor_changed(self):
+        """New task monitor lines: only its band is drawn again, not the whole
+        screen (and the compositor only puts that band back together)."""
+        self.base = None
+        self.queue_draw_area(*self.monitor_area())
+
     def sky(self):
         """Where the flakes fall, in TempleOS pixels: from below the status line
         to the top of the task monitor's band."""
@@ -812,6 +840,7 @@ class Background(Gtk.Window):
         w, top, bottom = self.sky()
         if self.snow is None or self.snow.o != o or (self.snow.width, self.snow.top, self.snow.bottom) != (w, top, bottom):
             self.snow = snow.Snow(o, w, top, bottom)
+            self.snow_points = None
             self.snow_t = time.monotonic()
         if not self.snow_timer:
             self.snow_timer = GLib.timeout_add(1000 // snow.FPS, self.snow_frame)
@@ -823,7 +852,24 @@ class Background(Gtk.Window):
         now = time.monotonic()
         self.snow.step(min(0.2, now - self.snow_t), now)
         self.snow_t = now
-        self.queue_draw()
+        before, self.snow_points = self.snow_points, self.snow.points(now)
+        if before is None:
+            self.queue_draw()
+            return True
+        # Only the squares where a flake was or is now, not the whole screen 25
+        # times a second. Squares and not each flake: with a clip of a thousand
+        # little rectangles cairo spent more than redrawing everything.
+        e, t = scale.E, SNOW_TILE
+        tiles = set()
+        add = tiles.add
+        for points in (*before, *self.snow_points):
+            for x, y, size in points:
+                # its 4 corners: a flake is smaller than a square, and on the
+                # edge of two (or four) it takes all of them
+                x0, y0 = x * e // t, y * e // t
+                x1, y1 = ((x + size) * e - 1) // t, ((y + size) * e - 1) // t
+                add((x0, y0)); add((x1, y1)); add((x0, y1)); add((x1, y0))
+        self.queue_draw_region(cairo.Region([cairo.RectangleInt(i * t, j * t, t, t) for i, j in tiles]))
         return True
 
     def blink(self):
@@ -866,7 +912,7 @@ class Background(Gtk.Window):
                 self.mascot.draw(cr)
             if self.snow is not None:
                 e = scale.E
-                near, far = self.snow.points(time.monotonic())
+                near, far = self.snow_points or self.snow.points(time.monotonic())
                 for color, points in ((LTGRAY, far), (WHITE, near)):
                     cr.set_source_rgb(*rgb(color))
                     for x, y, size in points:
