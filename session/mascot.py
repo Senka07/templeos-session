@@ -28,6 +28,11 @@ A mascot is a folder in ~/.config/templeos/mascots/NAME/:
                 terry 8, god 1, bible 1, and own 8 if sayings.txt exists.
   sayings.txt   optional: her own sayings ("own"), one per line; lines
                 starting with # are comments.
+  dance/        optional: the frames of a dance, PNGs like mascot.png,
+                shown in the order of their names. With them, a right
+                click on her opens a small window that starts and stops
+                the dance. "dance_ms" in mascot.json is how long each
+                frame stays (80 by default).
 
 The background reads theme.json again when it changes, like the wallpaper,
 and the picture when mascot.png changes: no need to log out.
@@ -52,8 +57,12 @@ HELP = """Mascot: a character on the TempleOS session's background.
                         makes a mascot from a picture
 
 Click her to hear something; click the balloon
-to close it. make takes the background off (a
-plain light one), keeps the biggest figure,
+to close it. A right click opens a small window:
+Dance (with a dance/ folder of frames in hers),
+Say something and Other side.
+
+make takes the background off (a plain light
+one), keeps the biggest figure,
 shrinks it to N TempleOS pixels wide (112 by
 default) and turns it into the 16 colors. The
 folder is ~/.config/templeos/mascots/NAME: touch
@@ -106,7 +115,19 @@ def info(name):
     bad = [k for k in says if k not in SOURCES]
     if bad:
         raise ValueError('mascot.json: "%s" is not one of %s' % (bad[0], ', '.join(SOURCES)))
-    return {'name': j.get('name') or name.capitalize(), 'says': says, 'credit': j.get('credit', '')}
+    ms = j.get('dance_ms', 80)
+    if not isinstance(ms, int) or not 20 <= ms <= 2000:
+        raise ValueError('mascot.json: dance_ms is a whole number of ms, from 20 to 2000')
+    return {'name': j.get('name') or name.capitalize(), 'says': says, 'credit': j.get('credit', ''),
+            'dance_ms': ms}
+
+def dance_frames(name):
+    """The paths of the dance's frames, in order ([] without a dance)."""
+    d = os.path.join(folder(name), 'dance')
+    try:
+        return [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.lower().endswith('.png')]
+    except OSError:
+        return []
 
 # ---------------------------------------------------------------- what she says
 
@@ -297,29 +318,75 @@ class Mascot:
         from PIL import Image
         self.o, self.e = o, e
         self.path = os.path.join(folder(o['name']), 'mascot.png')
-        self.mtime = os.stat(self.path).st_mtime_ns
+        self.dance_paths = dance_frames(o['name'])
+        self.mtime = self._mtimes()
         self.info = info(o['name'])
         self.sayings = Sayings(o['name'])
-        img = recolor(Image.open(self.path), colors)
-        self.w, self.h = img.width * e, img.height * e
-        big = img.resize((self.w, self.h), Image.NEAREST)
-        self.alpha = big.getchannel('A')
+        # (surface, alpha, w, h): the picture, then the dance's frames
+        self.still = self._frame(Image.open(self.path), colors, cairo)
+        self.dance = [self._frame(Image.open(f), colors, cairo) for f in self.dance_paths]
+        self.frame = self.still
+        self.w, self.h = self.still[2], self.still[3]
+        self.x = self.y = None          # None: doesn't fit on this screen
+        self.lines = None               # the balloon's text, when she's talking
+        self.box = None                 # (x, y, w, h) of the balloon
+
+    def _frame(self, img, colors, cairo):
+        from PIL import Image
+        e = self.e
+        img = recolor(img, colors)
+        w, h = img.width * e, img.height * e
+        big = img.resize((w, h), Image.NEAREST)
         r, g, b, a = big.split()
         # cairo wants premultiplied color: a clear pixel must be black too, or
         # its color is added on top of what's under her
         r, g, b = (Image.composite(ch, Image.new('L', big.size, 0), a) for ch in (r, g, b))
         bgra = Image.merge('RGBA', (b, g, r, a)).tobytes()
-        self.surface = cairo.ImageSurface.create_for_data(
-            bytearray(bgra), cairo.FORMAT_ARGB32, self.w, self.h, self.w * 4)
-        self.x = self.y = None          # None: doesn't fit on this screen
-        self.lines = None               # the balloon's text, when she's talking
-        self.box = None                 # (x, y, w, h) of the balloon
+        surface = cairo.ImageSurface.create_for_data(bytearray(bgra), cairo.FORMAT_ARGB32, w, h, w * 4)
+        return surface, a, w, h
+
+    def _mtimes(self):
+        return tuple(os.stat(f).st_mtime_ns for f in [self.path] + self.dance_paths)
 
     def changed(self):
         try:
-            return os.stat(self.path).st_mtime_ns != self.mtime
+            return dance_frames(self.o['name']) != self.dance_paths or self._mtimes() != self.mtime
         except OSError:
             return True
+
+    def can_dance(self):
+        return bool(self.dance)
+
+    def show(self, i):
+        """Frame i of the dance (None: the picture). Returns the area to
+        redraw (the old frame and the new), or None if she's not on screen."""
+        old = self.rect()
+        self.frame = self.still if i is None else self.dance[i % len(self.dance)]
+        self.align()
+        new = self.rect()
+        if old is None or new is None:
+            return None
+        x0, y0 = min(old[0], new[0]), min(old[1], new[1])
+        x1 = max(old[0] + old[2], new[0] + new[2])
+        y1 = max(old[1] + old[3], new[1] + new[3])
+        return x0, y0, x1 - x0, y1 - y0
+
+    def rect(self):
+        if self.x is None:
+            return None
+        return self.x, self.y, self.frame[2], self.frame[3]
+
+    def align(self):
+        """A frame narrower or wider than the picture keeps the same side
+        against the edge and the feet on the band."""
+        if self.x is None:
+            return
+        w, h = self.frame[2], self.frame[3]
+        if self.o['side'] == 'right':
+            self.x = self.base_x + self.w - w
+        else:
+            self.x = self.base_x
+        self.y = self.base_y + self.h - h
 
     def place(self, width, top, bottom, margin):
         """Feet on `bottom` (the band's top), against the side; hidden if she
@@ -329,6 +396,8 @@ class Mascot:
         else:
             self.x = width - self.w - margin if self.o['side'] == 'right' else margin
             self.y = bottom - self.h
+            self.base_x, self.base_y = self.x, self.y
+            self.align()
         self.width, self.top = width, top
         if self.lines:
             self.layout()
@@ -336,8 +405,9 @@ class Mascot:
     def hit(self, x, y):
         if self.x is None:
             return False
+        _, alpha, w, h = self.frame
         px, py = int(x - self.x), int(y - self.y)
-        return 0 <= px < self.w and 0 <= py < self.h and self.alpha.getpixel((px, py)) >= 128
+        return 0 <= px < w and 0 <= py < h and alpha.getpixel((px, py)) >= 128
 
     def on_balloon(self, x, y):
         b = self.box
@@ -369,20 +439,20 @@ class Mascot:
         rows = len(self.lines) + 2
         w, h = cols * c, rows * c
         gap = self.TAIL * self.e
-        y = self.y + self.h // 3 - h
+        y = self.base_y + self.h // 3 - h
         if self.o['side'] == 'right':
-            x = self.x - w - gap
+            x = self.base_x - w - gap
         else:
-            x = self.x + self.w + gap
+            x = self.base_x + self.w + gap
         if x < 0 or x + w > self.width:
-            x = min(max(0, self.x + (self.w - w) // 2), self.width - w)
-            y = self.y - h - gap
+            x = min(max(0, self.base_x + (self.w - w) // 2), self.width - w)
+            y = self.base_y - h - gap
         y = max(self.top, y)
         self.box = (x - x % self.e, y - y % self.e, w, h)
 
     def draw(self, cr):
         if self.x is not None:
-            cr.set_source_surface(self.surface, self.x, self.y)
+            cr.set_source_surface(self.frame[0], self.x, self.y)
             cr.paint()
 
     def draw_balloon(self, cr, text_module, fg, bg):
@@ -404,7 +474,7 @@ class Mascot:
         # the tail: a wedge of TempleOS pixels from the balloon's last row
         # down towards her face, outlined like the frame
         e = self.e
-        if abs((y + h) - (self.y + self.h // 3)) < c:
+        if abs((y + h) - (self.base_y + self.h // 3)) < c:
             right = self.o['side'] == 'right'
             y0 = y + h - c + 2 * e
             for i in range(self.TAIL):

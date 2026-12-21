@@ -578,8 +578,9 @@ class Background(Gtk.Window):
         self.picture = Picture(self.dirty)
         self.theme_seen = None
         self.snow, self.snow_o, self.snow_timer = None, None, None
-        self.base = None   # with snow: blue + picture + mascot + monitor, drawn once, flakes on top
+        self.base = None   # with snow or a dance: blue + picture + monitor, drawn once, the rest on top
         self.mascot, self.mascot_error, self.hush_timer = None, None, None
+        self.dance_timer, self.dance_i, self.menu = None, 0, None
         self.band = wallpaper.monitor_lines('compact', NCPU)
         self.fit(width, height, first=True)
         GLib.timeout_add_seconds(2, lambda: (self.follow_theme(), self.follow_mascot_picture(), True)[2])
@@ -665,12 +666,17 @@ class Background(Gtk.Window):
             except (OSError, ValueError) as e:   # folder gone, picture broken: no mascot
                 self.mascot_failed(e)
                 m = None
+        dancing = bool(self.dance_timer)
         if m is not self.mascot:
             self.hush()
+            self.stop_dance()
+            self.close_menu()
         self.mascot = m
         if m:
             top = max(1, self.height // C - self.band)   # the monitor's band, as in draw_base
             m.place(self.width, C, top * C, C)
+            if dancing and not self.dance_timer and m.can_dance():   # a frame touched up, the other side
+                self.start_dance()
 
     def mascot_failed(self, e):
         if str(e) != self.mascot_error:
@@ -702,8 +708,89 @@ class Background(Gtk.Window):
             self.queue_draw()
         return False
 
+    # ------------------------------------------------------------ dance
+    def start_dance(self):
+        m = self.mascot
+        if not m or not m.can_dance() or self.dance_timer:
+            return
+        self.dance_i = 0
+        self.dance_timer = GLib.timeout_add(m.info['dance_ms'], self.dance_step)
+        self.dirty()          # the base without her, from now on
+        m.show(0)
+
+    def stop_dance(self):
+        if self.dance_timer:
+            GLib.source_remove(self.dance_timer)
+            self.dance_timer = None
+            if self.mascot:
+                self.mascot.show(None)
+            self.dirty()
+
+    def dance_step(self):
+        m = self.mascot
+        if not m or not m.can_dance():
+            self.dance_timer = None
+            return False
+        self.dance_i += 1
+        area = m.show(self.dance_i)
+        if area and self.snow is None:      # with snow, the flakes redraw everything anyway
+            self.queue_draw_area(*area)
+        return True
+
+    # ------------------------------------------------------------ right click
+    def open_menu(self, x, y):
+        """A small DolDoc window where she was right-clicked: dance, talk, other side."""
+        from doc import Doc, link, span
+        from text import LTBLUE
+        self.close_menu()
+        m = self.mascot
+        def do(f):
+            return lambda: (self.close_menu(), f())
+        rows = [[]]
+        if m.can_dance():
+            rows.append([span(' '), link('Stop dancing' if self.dance_timer else 'Dance',
+                                         do(lambda: self.stop_dance() if self.dance_timer else self.start_dance()))])
+        else:
+            rows.append([span(' No dance in her folder', LTBLUE)])
+        rows.append([span(' '), link('Say something', do(self.talk))])
+        rows.append([span(' '), link('Other side', do(self.other_side))])
+        rows.append([])
+        cols = max(sum(len(p['t']) for p in r) for r in rows) + 2
+        title = to_glyphs(m.info['name'])
+        cols = max(cols, len(title) + 8)
+        # on the screen, frame included (the mascot usually stands against the right edge)
+        x = max(0, min(int(x), self.width - (cols + 2) * C))
+        y = max(C, min(int(y), self.height - (len(rows) + 3) * C))
+        d = Doc(title, cols, len(rows), rows, x, y)
+        d.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        d.set_keep_above(True)
+        d.connect('focus-out-event', lambda *_: (self.close_menu(), False)[1])
+        d.connect('destroy', lambda w: self.menu is w and setattr(self, 'menu', None))
+        self.menu = d
+        d.show_all()
+        d.present_with_time(Gdk.CURRENT_TIME)
+
+    def close_menu(self):
+        d, self.menu = self.menu, None
+        if d:
+            d.destroy()
+        return False
+
+    def other_side(self):
+        m = self.mascot
+        if not m:
+            return
+        try:
+            theme = palette.read_theme()
+            theme['mascot'] = {'name': m.o['name'], 'side': 'left' if m.o['side'] == 'right' else 'right'}
+            mascot._save(theme)
+        except (ValueError, OSError) as e:
+            self.mascot_failed(e)
+            return
+        self.follow_theme(force=True)
+
     def dirty(self):
-        """Something under the snow changed (picture, monitor, size)."""
+        """Something under the snow or the dance changed (picture, monitor, size)."""
         self.base = None
         self.queue_draw()
 
@@ -755,6 +842,9 @@ class Background(Gtk.Window):
         if ev.button == 1 and m and m.hit(ev.x, ev.y):
             self.talk()
             return True
+        if ev.button == 3 and m and m.hit(ev.x, ev.y):
+            self.open_menu(ev.x_root, ev.y_root)
+            return True
         x, y, w, h = self.button
         if ev.button == 1 and x <= ev.x < x + w and y <= ev.y < y + h:
             env = dict(os.environ)
@@ -763,21 +853,25 @@ class Background(Gtk.Window):
         return True
 
     def draw(self, _w, cr):
-        if self.snow is None:
+        if self.snow is None and not self.dance_timer:
             self.draw_base(cr)
         else:
+            # snow or a dance: the base drawn once without her, then her frame and the flakes
             if self.base is None or (self.base.get_width(), self.base.get_height()) != (self.width, self.height):
                 self.base = cairo.ImageSurface(cairo.FORMAT_RGB24, self.width, self.height)
-                self.draw_base(cairo.Context(self.base))
+                self.draw_base(cairo.Context(self.base), with_mascot=False)
             cr.set_source_surface(self.base, 0, 0)
             cr.paint()
-            e = scale.E
-            near, far = self.snow.points(time.monotonic())
-            for color, points in ((LTGRAY, far), (WHITE, near)):
-                cr.set_source_rgb(*rgb(color))
-                for x, y, size in points:
-                    cr.rectangle(x * e, y * e, size * e, size * e)
-                cr.fill()
+            if self.mascot:
+                self.mascot.draw(cr)
+            if self.snow is not None:
+                e = scale.E
+                near, far = self.snow.points(time.monotonic())
+                for color, points in ((LTGRAY, far), (WHITE, near)):
+                    cr.set_source_rgb(*rgb(color))
+                    for x, y, size in points:
+                        cr.rectangle(x * e, y * e, size * e, size * e)
+                    cr.fill()
         if self.mascot:
             self.mascot.draw_balloon(cr, text, BLUE, WHITE)
         if self.blinking:
@@ -791,13 +885,13 @@ class Background(Gtk.Window):
             login_sound()
         return True
 
-    def draw_base(self, cr):
-        """The blue, the wallpaper picture and the task monitor."""
+    def draw_base(self, cr, with_mascot=True):
+        """The blue, the wallpaper picture, the mascot and the task monitor."""
         cr.set_source_rgb(*rgb(BLUE)); cr.paint()
         if self.picture.surface:
             cr.set_source_surface(self.picture.surface, 0, 0)
             cr.paint()
-        if self.mascot:
+        if self.mascot and with_mascot:
             self.mascot.draw(cr)
         row = self.height // C - 1
         top = max(1, self.height // C - self.band)   # the monitor's fixed band

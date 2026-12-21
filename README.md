@@ -649,6 +649,17 @@ PNG: touch it up in any paint program and the background picks up the change
 in a couple of seconds. If she doesn't fit between the status line and the
 monitor (a small screen), she stays hidden.
 
+She can dance, too, if you give her the steps. Put the frames in a `dance`
+folder inside hers, PNGs made the same way as `mascot.png`, and they play in
+the order of their names, 80 ms each (`"dance_ms"` in `mascot.json` changes
+that). A right click on her opens a small window with `Dance` (or
+`Stop dancing`), `Say something` and `Other side`. She only dances when you
+ask, and goes back to her picture when you stop her; the balloon stays where
+it was while she moves. Only the square around her is redrawn, so a dance
+costs about as much as standing still. Pulling frames out of a GIF is up to
+you: the ones I use came from a GIF with a black background, which `make`
+doesn't handle, so I made those with a separate script.
+
 Terry's sayings are in `data/terry.txt`, almost all copied from the documents
 in TempleOS's own `/Doc` (Charter, Welcome, FAQ, Reliability, Demands), each
 group with the file it came from. No mascot ships with the session: the
