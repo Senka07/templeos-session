@@ -9,7 +9,9 @@ Two windows:
   background  a blue DESKTOP type window with the per-CPU task monitor at the
               bottom and the "Term" button blinking in the bottom right corner
               (a click opens a terminal). With "wallpaper" in theme.json, a
-              picture between the blue and the text (wallpaper.py).
+              picture between the blue and the text (wallpaper.py); with
+              "mascot", a character standing on the monitor who talks when
+              clicked (mascot.py).
 
 Matches with the original (the columns and formats are the same):
   Data_Heap / Code_Heap   RAM used/total, swap used/total (bytes, hex)
@@ -35,7 +37,8 @@ from gi.repository import Gtk, Gdk, GdkX11, GLib  # noqa: F401 (GdkX11 gives win
 import cairo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import x11, tray, scale, palette, wallpaper, sounds, greeter_share, indicators, snow, threading
+import x11, tray, scale, palette, wallpaper, sounds, greeter_share, indicators, snow, mascot, threading
+import text
 from text import C, ROOT, PALETTE, BLUE, BROWN, LTGRAY, WHITE, YELLOW, rgb, write, to_glyphs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -575,10 +578,11 @@ class Background(Gtk.Window):
         self.picture = Picture(self.dirty)
         self.theme_seen = None
         self.snow, self.snow_o, self.snow_timer = None, None, None
-        self.base = None   # with snow: blue + picture + monitor, drawn once, flakes on top
+        self.base = None   # with snow: blue + picture + mascot + monitor, drawn once, flakes on top
+        self.mascot, self.mascot_error, self.hush_timer = None, None, None
         self.band = wallpaper.monitor_lines('compact', NCPU)
         self.fit(width, height, first=True)
-        GLib.timeout_add_seconds(2, lambda: (self.follow_theme(), True)[1])
+        GLib.timeout_add_seconds(2, lambda: (self.follow_theme(), self.follow_mascot_picture(), True)[2])
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('button-press-event', self.click)
         self.connect('draw', self.draw)
@@ -640,7 +644,63 @@ class Background(Gtk.Window):
             print(e, file=sys.stderr)
             self.snow_o = None
         self.follow_snow()
+        self.follow_mascot(theme)
         self.dirty()
+
+    # ------------------------------------------------------------ mascot
+    def follow_mascot(self, theme):
+        """The mascot theme.json asks for, standing on this screen's band."""
+        try:
+            o = mascot.options(theme)
+        except ValueError as e:
+            self.mascot_failed(e)
+            o = None
+        m = self.mascot
+        if o is None:
+            m = None
+        elif m is None or m.o != o or m.changed():
+            try:
+                m = mascot.Mascot(o, list(PALETTE), scale.E)
+                self.mascot_error = None
+            except (OSError, ValueError) as e:   # folder gone, picture broken: no mascot
+                self.mascot_failed(e)
+                m = None
+        if m is not self.mascot:
+            self.hush()
+        self.mascot = m
+        if m:
+            top = max(1, self.height // C - self.band)   # the monitor's band, as in draw_base
+            m.place(self.width, C, top * C, C)
+
+    def mascot_failed(self, e):
+        if str(e) != self.mascot_error:
+            print('mascot:', e, file=sys.stderr)
+            self.mascot_error = str(e)
+
+    def follow_mascot_picture(self):
+        """mascot.png touched up in a paint program: shows the new one."""
+        if self.mascot and self.mascot.changed():
+            try:
+                self.follow_mascot(palette.read_theme())
+            except (ValueError, OSError) as e:
+                self.mascot_failed(e)
+            self.dirty()
+
+    def talk(self):
+        if self.hush_timer:
+            GLib.source_remove(self.hush_timer)
+        ms = self.mascot.talk(text)
+        self.hush_timer = GLib.timeout_add(ms, self.hush)
+        self.queue_draw()
+
+    def hush(self):
+        if self.hush_timer:
+            GLib.source_remove(self.hush_timer)
+            self.hush_timer = None
+        if self.mascot and self.mascot.lines:
+            self.mascot.hush()
+            self.queue_draw()
+        return False
 
     def dirty(self):
         """Something under the snow changed (picture, monitor, size)."""
@@ -688,6 +748,13 @@ class Background(Gtk.Window):
         return True
 
     def click(self, _w, ev):
+        m = self.mascot
+        if ev.button == 1 and m and m.on_balloon(ev.x, ev.y):
+            self.hush()
+            return True
+        if ev.button == 1 and m and m.hit(ev.x, ev.y):
+            self.talk()
+            return True
         x, y, w, h = self.button
         if ev.button == 1 and x <= ev.x < x + w and y <= ev.y < y + h:
             env = dict(os.environ)
@@ -711,6 +778,8 @@ class Background(Gtk.Window):
                 for x, y, size in points:
                     cr.rectangle(x * e, y * e, size * e, size * e)
                 cr.fill()
+        if self.mascot:
+            self.mascot.draw_balloon(cr, text, BLUE, WHITE)
         if self.blinking:
             cr.set_source_surface(self.term, self.button[0], self.button[1])
             cr.paint()
@@ -728,6 +797,8 @@ class Background(Gtk.Window):
         if self.picture.surface:
             cr.set_source_surface(self.picture.surface, 0, 0)
             cr.paint()
+        if self.mascot:
+            self.mascot.draw(cr)
         row = self.height // C - 1
         top = max(1, self.height // C - self.band)   # the monitor's fixed band
         for color, s in self.state.lines:

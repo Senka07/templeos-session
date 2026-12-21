@@ -53,11 +53,13 @@ Palette() {
 
 # Wallpaper ~/img.png [lineart|colors|sprite|original]: the wallpaper (session/wallpaper.py);
 # Wallpaper none goes back to the blue, Wallpaper alone shows the current one.
-# Wallpaper, Palette, Snow and Font take --help.
+# Wallpaper, Palette, Snow, Mascot and Font take --help.
 Wallpaper() { python3 '@ROOT@/session/wallpaper.py' "$@" }
 
 # Snow on|light|heavy|off: flakes falling on the background (session/snow.py)
 Snow() { python3 '@ROOT@/session/snow.py' "$@" }
+# Mascot lain|off|list|make: a character on the background who talks when clicked (session/mascot.py)
+Mascot() { python3 '@ROOT@/session/mascot.py' "$@" }
 
 # Font: what is applied; Font terminal [NAME] 16, Font thunar 8,
 # Font scale auto|1..4, Font list [text], Font default (session/fonts.py)

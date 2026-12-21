@@ -3,8 +3,8 @@
 
 The original has no such thing: there you edit the .HC files and recompile.
 Here the choices live in ~/.config/templeos/theme.json (palette.py,
-wallpaper.py, snow.py, fonts.py, sounds.py), and this window is one more way of writing
-them, next to the zsh commands (Palette, Wallpaper, Snow, Font, Sound) and to editing the file
+wallpaper.py, snow.py, mascot.py, fonts.py, sounds.py), and this window is one more way of writing
+them, next to the zsh commands (Palette, Wallpaper, Snow, Mascot, Font, Sound) and to editing the file
 by hand. Every choice applies right away, through those same programs, so
 there is only one code path that writes and applies theme.json.
 
@@ -21,7 +21,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, Gio
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import palette, fonts, wallpaper, scale, emacs, sounds, snow
+import palette, fonts, wallpaper, scale, emacs, sounds, snow, mascot
 from doc import Doc, span, link
 from text import C, BLUE, RED, WHITE, PURPLE, LTBLUE, to_glyphs
 
@@ -166,6 +166,14 @@ class Settings(Doc):
         f.append((None, 'Snow', None,
                   [(v, lambda v=v: self.run(['snow.py', v]), v == now)
                    for v in ('off',) + tuple(snow.AMOUNTS)]))
+        try:
+            mo = mascot.options(theme)
+        except ValueError:
+            mo = None
+        now = mo['name'] if mo else 'off'
+        f.append((None, 'Mascot', None,
+                  [(v, lambda v=v: self.run(['mascot.py', v]), v == now)
+                   for v in ('off',) + tuple(mascot.available())]))
 
         try:
             chosen = fonts.compute(theme)

@@ -424,13 +424,13 @@ covered.
 Everything you'd want to change is in `~/.config/templeos/`. These files are
 copied there the first time and never overwritten after that.
 
-The colors, the wallpaper, the snow, the fonts and the sounds also have a window. Super+C opens
+The colors, the wallpaper, the snow, the mascot, the fonts and the sounds also have a window. Super+C opens
 Settings, and it's in the app finder too as "TempleOS Settings" (only inside
 this session). It's a DolDoc page: arrows or Tab pick the line, left and right
 pick the option, Enter or a click applies it right away, Esc closes. Choosing
 a picture or a font opens a list where typing filters it, and Backspace on an
 empty filter goes up a folder. The window doesn't keep anything of its own: it
-runs the same `Palette`, `Wallpaper`, `Snow`, `Font` and `Sound` commands described below, so
+runs the same `Palette`, `Wallpaper`, `Snow`, `Mascot`, `Font` and `Sound` commands described below, so
 `theme.json` stays the one place where the choices live, and if you edit it
 by hand the window catches up in a couple of seconds.
 
@@ -580,6 +580,39 @@ pixels per second (negative blows to the left). The wallpaper draws the blue,
 the picture and the monitor once and only redraws the flakes over them, so it
 costs little.
 
+A mascot can stand on the task monitor, in the free area of the wallpaper,
+behind every window. She's pixel art in the 16 colors, drawn at the session's
+scale and recolored with the palette. Click her and she says something in a
+DolDoc balloon: one of Terry's sayings, God's words (like F7) or a Bible
+verse. Click the balloon to close it, or it goes away by itself. She only
+talks when clicked.
+
+```sh
+Mascot make ~/Pictures/her.png her    # turns a picture into a mascot
+Mascot her                            # puts her on (Mascot off takes her off)
+Mascot side left                      # or right, the default
+Mascot say                            # prints something she'd say
+Mascot --help
+```
+
+A mascot is a folder in `~/.config/templeos/mascots/NAME/` with `mascot.png`
+(the picture in TempleOS pixels, VGA colors, transparent around her), and
+optionally `mascot.json` (`"name"` on the balloon's frame, `"says"` weighing
+`terry`, `god`, `bible` and `own`, and `"credit"` for whoever drew her) and
+`sayings.txt` with her own lines. `make` takes a plain light background off,
+keeps only the biggest figure (a signature in the corner goes away), shrinks
+her to 112 TempleOS pixels wide (`--width` changes it), turns her into the 16
+colors and outlines her edge in black. After that `mascot.png` is an ordinary
+PNG: touch it up in any paint program and the background picks up the change
+in a couple of seconds. If she doesn't fit between the status line and the
+monitor (a small screen), she stays hidden.
+
+Terry's sayings are in `data/terry.txt`, almost all copied from the documents
+in TempleOS's own `/Doc` (Charter, Welcome, FAQ, Reliability, Demands), each
+group with the file it came from. No mascot ships with the session: the
+pictures people would want (a favorite character, fan art) usually belong to
+someone else, so they stay in your `~/.config`.
+
 The task monitor has three sizes, set with `"monitor"` in `theme.json` or
 `python3 session/wallpaper.py monitor compact`:
 
@@ -684,7 +717,7 @@ JukeBox and its song files, `doc.py` the DolDoc-style windows, `text.py` draws
 text straight from the glyphs, `notifications.py` is notifications, `sounds.py` the session sounds,
 `doldoc.py`, `reader.py` and `manual.py` the help reader, `scale.py` the
 scale, `fonts.py` the fonts and sizes, `palette.py` the colors,
-`wallpaper.py` the wallpaper picture, `snow.py` the snow, `autocomplete.py` and
+`wallpaper.py` the wallpaper picture, `snow.py` the snow, `mascot.py` the mascot, `autocomplete.py` and
 `autocomplete.zsh` the AutoComplete, `media.py` the volume and media keys,
 `tray.py` the system tray, `zoom.py` the zoom, `grid.py` the mouse grid,
 `indicators.py`, `volume.py` and `network.py` the volume and network on the status line, `screensaver.py` the screen saver service, `greeter_share.py` what the login screen borrows, `systemd-bridge.py` the systemd

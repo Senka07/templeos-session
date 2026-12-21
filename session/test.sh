@@ -31,6 +31,12 @@ if [ -n "$TEMPLEOS_WALLPAPER_TEST" ]; then
   TEMPLEOS_CFG="$F/.config/templeos" python3 "$D/wallpaper.py" $TEMPLEOS_WALLPAPER_TEST
 fi
 sh "$D/install.sh" "$F" > "$T/install.log" 2>&1
+# TEMPLEOS_MASCOT_TEST=/path/to/mascots/NAME: the test starts with that mascot (a copy)
+if [ -n "$TEMPLEOS_MASCOT_TEST" ]; then
+  mkdir -p "$F/.config/templeos/mascots"
+  cp -r "$TEMPLEOS_MASCOT_TEST" "$F/.config/templeos/mascots/"
+  TEMPLEOS_CFG="$F/.config/templeos" python3 "$D/mascot.py" "$(basename "$TEMPLEOS_MASCOT_TEST")"
+fi
 # A fake wpctl: the test's volume keys and Ctrl+Alt+M don't touch the real
 # sound (PipeWire is one for both sessions). It writes to $T/wpctl.log.
 mkdir -p "$T/bin"
