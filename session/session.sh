@@ -73,6 +73,7 @@ command -v xsettingsd >/dev/null && xsettingsd -c "$TEMPLEOS_XSETTINGSD" &
 # bus, so the session's own D-Bus doesn't get in the way. The path varies by distro.
 for a in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
          /usr/libexec/polkit-gnome-authentication-agent-1 \
+         /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
          /usr/lib/x86_64-linux-gnu/polkit-gnome/polkit-gnome-authentication-agent-1; do
   [ -x "$a" ] && { "$a" & break; }
 done

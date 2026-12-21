@@ -354,6 +354,48 @@ many seconds, so a problem with your password setup can't lock you out:
 other desktops don't list it). The session also runs its own D-Bus with its own xfconf, so the xfwm4 settings
 of a normal XFCE session stay as they were.
 
+### Debian and Fedora
+
+I only run it on Arch, but nothing in it is tied to Arch. These are the same
+packages on Debian (12 and 13) and Fedora (44), checked against their package
+lists:
+
+```sh
+# Debian
+sudo apt install xfwm4 dbus-daemon python3 python3-gi python3-gi-cairo python3-cairo \
+  python3-pil gir1.2-gtk-3.0 kitty zsh xdotool x11-xserver-utils x11-apps
+# Fedora
+sudo dnf install xfwm4 dbus-daemon python3 python3-gobject python3-cairo \
+  python3-pillow gtk3 kitty zsh xdotool xrdb xcursorgen
+```
+
+And the optional ones:
+
+| Arch | Debian | Fedora |
+|---|---|---|
+| `fastfetch` | `fastfetch` (not in 12) | `fastfetch` |
+| `xsettingsd` | `xsettingsd` | `xsettingsd` |
+| `xorg-setxkbmap` | `x11-xkb-utils` | `setxkbmap` |
+| `libpulse` | `pulseaudio-utils` | `pulseaudio-utils` |
+| `wireplumber` | `wireplumber` | `wireplumber` |
+| `networkmanager` | `network-manager` | `NetworkManager` |
+| `polkit-gnome` | `policykit-1-gnome` (only in 12) | not packaged |
+| `libxss` | `libxss1` | `libXScrnSaver` |
+| `thunar` | `thunar` | `Thunar` |
+| `gcc` | `gcc libgtk-3-dev libx11-dev libpam0g-dev` | `gcc gtk3-devel libX11-devel pam-devel` |
+| `kbd` (for vlock) | `vlock` | `kbd` |
+| `less` | `less` | `less` |
+| `lightdm` | `lightdm` | `lightdm` |
+| `qemu-desktop` | `qemu-system-x86` | `qemu-system-x86` |
+
+The gcc line is longer outside Arch because Arch ships the headers with the
+libraries and the others put them in `-dev` and `-devel` packages. Without
+them the locker and the Thunar module don't build, and `install.sh` says so.
+
+Debian 12 has older versions than the ones I test with (xfwm4 4.18, kitty
+0.26), so if something looks off there, that's the first suspect. Debian 13
+and Fedora 44 are close to Arch (xfwm4 4.20 on both).
+
 ### The login screen (optional, LightDM only)
 
 `greeter/` has a LightDM login screen in the session's style: the blue
