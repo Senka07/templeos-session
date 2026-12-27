@@ -669,6 +669,8 @@ want (a favorite character, fan art) usually belong to someone else. The Lain
 from my video, dance included, is a separate download:
 [lain-mascot.zip](https://github.com/Senka07/templeos-session/releases/download/lain-mascot/lain-mascot.zip).
 
+![The eight frames of Lain's dance, in the TempleOS shirt](docs/dances.jpg)
+
 ```sh
 mkdir -p ~/.config/templeos/mascots
 unzip lain-mascot.zip -d ~/.config/templeos/mascots
