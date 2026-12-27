@@ -662,9 +662,21 @@ doesn't handle, so I made those with a separate script.
 
 Terry's sayings are in `data/terry.txt`, almost all copied from the documents
 in TempleOS's own `/Doc` (Charter, Welcome, FAQ, Reliability, Demands), each
-group with the file it came from. No mascot ships with the session: the
-pictures people would want (a favorite character, fan art) usually belong to
-someone else, so they stay in your `~/.config`.
+group with the file it came from.
+
+No mascot is installed with the session, because the pictures people would
+want (a favorite character, fan art) usually belong to someone else. The Lain
+from my video, dance included, is a separate download:
+[lain-mascot.zip](https://github.com/Senka07/templeos-session/releases/download/lain-mascot/lain-mascot.zip).
+
+```sh
+mkdir -p ~/.config/templeos/mascots
+unzip lain-mascot.zip -d ~/.config/templeos/mascots
+Mascot lain                           # then right click her and pick Dance
+```
+
+The standing picture is fan art by Zoolpal. The art belongs to its authors and
+isn't covered by the MIT license of the session.
 
 The task monitor has three sizes, set with `"monitor"` in `theme.json` or
 `python3 session/wallpaper.py monitor compact`:
